@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.IO.Ports;
 using UnityEngine;
 
@@ -9,22 +8,15 @@ public class SerialReceive : MonoBehaviour
     public string portName = "COM5";
     public int baudRate = 115200;
 
-    [Header("Smoothing")]
-    public float smoothSpeed = 10f;
-
     [Header("Live Sensor Data")]
     public Vector3 rawAcceleration;   // Raw integer counts (~ -256 to +256 at 1g)
     public Vector3 gForceAcceleration; // Converted to g-forces (-2g to +2g)
 
-    // private SerialPort serialPort;
+    private SerialPort serialPort;
 
     void Start()
     {
-        targetRotation = transform.rotation;
-        serialPort = new SerialPort(portName, baudRate)
-        {
-            ReadTimeout = 10
-        };
+        serialPort = new SerialPort(portName, baudRate){ReadTimeout = 20};
 
         try
         {
@@ -45,12 +37,14 @@ public class SerialReceive : MonoBehaviour
                 string data = serialPort.ReadLine();
                 string[] values = data.Split(',');
 
-                if (values.Length == 2)
+                if (values.Length == 3)
                 {
-                    float roll = float.Parse(values[0]);
-                    float pitch = float.Parse(values[1]);
+                    float x = float.Parse(values[0]);
+                    float y = float.Parse(values[1]);
+                    float z = float.Parse(values[2]);
 
-                    targetRotation = Quaternion.Euler(pitch, 0f, -roll);
+                    rawAcceleration = new Vector3(x, y, z);
+                    gForceAcceleration = rawAcceleration / 256f;
                 }
             }
             catch (TimeoutException) { }
@@ -59,9 +53,6 @@ public class SerialReceive : MonoBehaviour
                 Debug.LogWarning("Serial read error: " + e.Message);
             }
         }
-
-        // Smoothly interpolate object rotation
-        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * smoothSpeed);
     }
 
     void OnApplicationQuit()

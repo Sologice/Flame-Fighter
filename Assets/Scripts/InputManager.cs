@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+[RequireComponent(typeof(SerialReceive))]
 public class InputManager : MonoBehaviour
 {
     private static InputManager outstance;
@@ -24,12 +25,12 @@ public class InputManager : MonoBehaviour
     }
 
     private PlayerInputs PIA;
-    private UDPReceive receiver;
+    private SerialReceive serial;
 
     [Header("NodeMCU & Move Inputs")]
-    public Vector2 MoveInput;
     public bool UseFixedInputs;
-    public bool NewData;
+    public Vector2 MoveInput;
+    public Vector3 RawInput;
 
     public event Action OnMove, OffMove, OnConfirm, OnChange;
     private Action<InputAction.CallbackContext> onMove, offMove, onConfirm, onChange;
@@ -45,7 +46,6 @@ public class InputManager : MonoBehaviour
         DontDestroyOnLoad(this);
 
         Application.targetFrameRate = 60;
-        receiver = new();
         PIA = new();
     }
 
@@ -60,7 +60,6 @@ public class InputManager : MonoBehaviour
         PIA.Player.Change.performed     += onChange     = ctx => 
             { OnChange?.Invoke(); };
 
-        receiver.OpenPorts();
         PIA.Player.Enable();
     }
 
@@ -71,7 +70,6 @@ public class InputManager : MonoBehaviour
         PIA.Player.Confirm.performed    -= onConfirm;
         PIA.Player.Change.performed     -= onChange;
 
-        receiver.ClosePorts();
         PIA.Player.Disable();
     }
 
@@ -79,24 +77,16 @@ public class InputManager : MonoBehaviour
     {
         PIA.Dispose();
     }
+    
+    private void Start()
+    {
+        if (!serial) serial = GetComponent<SerialReceive>();
+    }
 
     private void Update()
     {
-        NewData = receiver.newDataReceived;
-        if (NewData)
-        {
-            byte[] raw = receiver.lastReceivedBytes;
-            receiver.newDataReceived = false;
-
-            if (raw != null && raw.Length == 12)
-            {
-                float x = BitConverter.ToSingle(raw, 0);
-                float y = BitConverter.ToSingle(raw, 4);
-                float z = BitConverter.ToSingle(raw, 8);
-
-                HandleNodeInput(x, y, z);
-            }
-        }
+        RawInput = serial.gForceAcceleration;
+        HandleNodeInput(RawInput.x, RawInput.y, RawInput.z);
     }
 
     private void HandleNodeInput(float x, float y, float z)

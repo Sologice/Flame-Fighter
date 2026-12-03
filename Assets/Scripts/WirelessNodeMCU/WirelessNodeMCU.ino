@@ -1,38 +1,75 @@
+#include <ESP8266WiFi.h>
+#include <WiFiUdp.h>
 #include <Wire.h>
+#include <Adafruit_Sensor.h>
+#include <Adafruit_ADXL345_U.h>
 
-const int ADXL345 = 0x53; // I2C address when SDO is grounded
-float X_out, Y_out, Z_out;
+// Hotspot Name / SSID
+const char* ssid = "LogicLover";
+// Hotspot Password
+const char* password = "IceBender";
+
+// Unity IP
+IPAddress unityIP(10, 193, 132, 233);
+// Unity Port
+unsigned int unityPort = 25666;
+
+// NodeMCU IP
+IPAddress ip(10, 193, 132, 232);
+// NodeMCU Gateway
+IPAddress gateway(10, 193, 132, 167);
+// NodeMCU Subnet
+IPAddress subnet(255, 255, 255, 0);
+
+WiFiUDP Udp;
+Adafruit_ADXL345_Unified accel = Adafruit_ADXL345_Unified(12345);
 
 void setup()
 {
   Serial.begin(115200);
-  Wire.begin();
-  
-  // Enable measurement mode (set bit D3 of POWER_CTL register 0x2D)
-  Wire.beginTransmission(ADXL345);
-  Wire.write(0x2D);
-  Wire.write(8);
-  Wire.endTransmission();
-  delay(10);
+  Serial.println();
+
+  WiFi.hostname("LogicLover-01");
+  WiFi.config(ip, gateway, subnet);
+
+  Serial.printf("Connecting to %s ", ssid);
+  WiFi.begin(ssid, password);
+
+  while (WiFi.status() != WL_CONNECTED)
+  {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("Connected to IP: " + WiFi.localIP().toString());
+
+  if (!accel.begin())
+  {
+    Serial.println("No ADXL345 detected. Check wiring!");
+    while (1);
+  }
+  accel.setRange(ADXL345_RANGE_2_G);
+
+  Udp.begin(unityPort);
 }
 
 void loop()
 {
-  // Request 6 bytes starting from DATAX0 register (0x32)
-  Wire.beginTransmission(ADXL345);
-  Wire.write(0x32);
-  Wire.endTransmission(false);
-  Wire.requestFrom(ADXL345, 6, true);
+  sensors_event_t event;
+  accel.getEvent(&event);
 
-  rawX = Wire.read() | (Wire.read() << 8);
-  rawY = Wire.read() | (Wire.read() << 8);
-  rawZ = Wire.read() | (Wire.read() << 8);
+  float values[3] =
+  {
+    event.acceleration.x,
+    event.acceleration.y,
+    event.acceleration.z
+  };
 
-  Serial.print(rawX);
-  Serial.print(",");
-  Serial.print(rawY);
-  Serial.print(",");
-  Serial.println(rawZ);
+  byte data[12];
+  memcpy(data, values, 12);
 
-  delay(20);
+  Udp.beginPacket(unityIP, unityPort);
+  Udp.write(data, 12);
+  Udp.endPacket();
+
+  delay(200);
 }

@@ -51574,7 +51574,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2044415907}
-  - component: {fileID: 2044415906}
+  - component: {fileID: 2044415909}
+  - component: {fileID: 2044415908}
   m_Layer: 0
   m_Name: InputManager
   m_TagString: Untagged
@@ -51582,21 +51583,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &2044415906
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2044415905}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 662186ff1f8db2a439c7ecbf202c20a9, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::InputManager
-  MoveInput: {x: 0, y: 0}
-  UseFixedInputs: 0
-  NewData: 0
 --- !u!4 &2044415907
 Transform:
   m_ObjectHideFlags: 0
@@ -51612,6 +51598,37 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2044415908
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2044415905}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 662186ff1f8db2a439c7ecbf202c20a9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InputManager
+  UseFixedInputs: 0
+  MoveInput: {x: 0, y: 0}
+  RawInput: {x: 0, y: 0, z: 0}
+--- !u!114 &2044415909
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2044415905}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f3ba8123d54c57468c9751822f161ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SerialReceive
+  portName: COM5
+  baudRate: 115200
+  rawAcceleration: {x: 0, y: 0, z: 0}
+  gForceAcceleration: {x: 0, y: 0, z: 0}
 --- !u!1001 &2048882739
 PrefabInstance:
   m_ObjectHideFlags: 0
