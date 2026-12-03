@@ -14,7 +14,7 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 0
+  m_Fog: 1
   m_FogColor: {r: 0.17, g: 0.1, b: 0.08, a: 1}
   m_FogMode: 3
   m_FogDensity: 0.015
@@ -15724,7 +15724,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 672652400313837814, guid: 7abd6cc0c37de9b41d1ee0fefa21b86c, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 126
+      value: 122
       objectReference: {fileID: 0}
     - target: {fileID: 672652400313837814, guid: 7abd6cc0c37de9b41d1ee0fefa21b86c, type: 3}
       propertyPath: m_LocalPosition.y
@@ -43982,7 +43982,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 80, y: -19, z: 0}
-  m_LocalScale: {x: 10, y: 10, z: 10}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 1
   m_Children:
   - {fileID: 77089483}
@@ -53721,9 +53721,9 @@ SceneRoots:
   - {fileID: 410841462}
   - {fileID: 1815426295}
   - {fileID: 1410040534}
-  - {fileID: 931948863}
   - {fileID: 151531429}
   - {fileID: 581081398}
+  - {fileID: 931948863}
   - {fileID: 410525163}
   - {fileID: 1917589702}
   - {fileID: 1172430233}
