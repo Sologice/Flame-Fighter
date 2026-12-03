@@ -4,21 +4,15 @@ using FlameFighter.Fire;
 
 public class FireGridSpawner : MonoBehaviour
 {
-    [Header("Grid Configuration")]
+    [Header("Grid & Terrain Configuration")]
+    [SerializeField] private Terrain targetTerrain;
     [SerializeField] private int gridWidth = 10;
     [SerializeField] private int gridHeight = 10;
     [SerializeField] private float tileSize = 1f;
-    [SerializeField] private float yOffset = 0f;
+    [SerializeField] private float tileColliderHeight = 0.5f;
+    [SerializeField] private float fallbackYOffset = 0f;
     [SerializeField] private bool centerGrid = true;
     [SerializeField] private string tileLayerName = "Tile";
-
-    [Header("Visuals & VFX")]
-    [SerializeField] private Material unlitMaterial;
-    [SerializeField] private Material burningMaterial;
-    [SerializeField] private Material extinguishedMaterial;
-    [SerializeField] private Material burnedOutMaterial;
-    [Tooltip("Opsional: Prefab partikel/VFX api yang akan dimunculkan di atas grid saat terbakar.")]
-    [SerializeField] private GameObject fireVfxPrefab;
 
     [Header("Spawner & Spread Settings")]
     [SerializeField] private int initialBurnCount = 5;
@@ -46,9 +40,7 @@ public class FireGridSpawner : MonoBehaviour
     [SerializeField] private int activeBurningCount = 0;
 
     private GameObject[,] tiles;
-    private MeshRenderer[,] tileRenderers;
     private Flammable[,] flammables;
-    private GameObject[,] activeVfx;
 
     private float intervalTimer;
     private int cachedTileLayer = -1;
@@ -73,7 +65,6 @@ public class FireGridSpawner : MonoBehaviour
         new Vector2Int(-1, -1)
     };
 
-    // Public Properties untuk integrasi UI / sistem lain
     public float CurrentStressLevel => currentStressLevel;
     public float MaxStressLevel => maxStressLevel;
     public bool IsSpawnerActive => isSpawnerActive;
@@ -81,6 +72,11 @@ public class FireGridSpawner : MonoBehaviour
 
     private void Start()
     {
+        if (targetTerrain == null)
+        {
+            targetTerrain = Terrain.activeTerrain;
+        }
+
         GenerateGrid();
         SpawnInitialFires();
     }
@@ -106,9 +102,7 @@ public class FireGridSpawner : MonoBehaviour
         ClearExistingGrid();
 
         tiles = new GameObject[gridWidth, gridHeight];
-        tileRenderers = new MeshRenderer[gridWidth, gridHeight];
         flammables = new Flammable[gridWidth, gridHeight];
-        activeVfx = new GameObject[gridWidth, gridHeight];
 
         cachedTileLayer = LayerMask.NameToLayer(tileLayerName);
         Vector3 boundsOffset = centerGrid
@@ -129,35 +123,26 @@ public class FireGridSpawner : MonoBehaviour
         GameObject tileObject = new GameObject($"Tile_X:{x}_Y:{y}");
         tileObject.transform.SetParent(transform, false);
 
-        Mesh mesh = new Mesh();
-        tileObject.AddComponent<MeshFilter>().mesh = mesh;
-        MeshRenderer meshRenderer = tileObject.AddComponent<MeshRenderer>();
+        float localCenterX = (x + 0.5f) * tileSize - boundsOffset.x;
+        float localCenterZ = (y + 0.5f) * tileSize - boundsOffset.z;
+        Vector3 worldCenter = transform.TransformPoint(new Vector3(localCenterX, fallbackYOffset, localCenterZ));
 
-        Vector3[] vertices = new Vector3[4];
-        vertices[0] = new Vector3(x * tileSize, yOffset, y * tileSize) - boundsOffset;
-        vertices[1] = new Vector3(x * tileSize, yOffset, (y + 1) * tileSize) - boundsOffset;
-        vertices[2] = new Vector3((x + 1) * tileSize, yOffset, y * tileSize) - boundsOffset;
-        vertices[3] = new Vector3((x + 1) * tileSize, yOffset, (y + 1) * tileSize) - boundsOffset;
-
-        int[] tris = new int[6] { 0, 1, 2, 1, 3, 2 };
-
-        mesh.vertices = vertices;
-        mesh.triangles = tris;
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-
-        if (unlitMaterial != null)
+        float terrainHeight = fallbackYOffset;
+        if (targetTerrain != null)
         {
-            meshRenderer.material = unlitMaterial;
+            terrainHeight = targetTerrain.SampleHeight(worldCenter) + targetTerrain.transform.position.y;
         }
+
+        tileObject.transform.position = new Vector3(worldCenter.x, terrainHeight, worldCenter.z);
 
         if (cachedTileLayer >= 0)
         {
             tileObject.layer = cachedTileLayer;
         }
 
-        tileObject.AddComponent<BoxCollider>();
-        tileRenderers[x, y] = meshRenderer;
+        BoxCollider boxCollider = tileObject.AddComponent<BoxCollider>();
+        boxCollider.size = new Vector3(tileSize, tileColliderHeight, tileSize);
+        boxCollider.center = Vector3.zero;
 
         return tileObject;
     }
@@ -186,19 +171,16 @@ public class FireGridSpawner : MonoBehaviour
 
     private void UpdateStressDirector()
     {
-        // Hitung ulang jumlah petak terbakar secara akurat
         activeBurningCount = CountBurningTiles();
 
         if (isSpawnerActive)
         {
-            // Stress naik per detik: jumlah grid terbakar * 1.5
             if (activeBurningCount > 0)
             {
                 currentStressLevel += activeBurningCount * stressIncreasePerBurningTilePerSec * Time.deltaTime;
                 currentStressLevel = Mathf.Clamp(currentStressLevel, 0f, maxStressLevel);
             }
 
-            // Jika mencapai 100, hentikan spawner & masuk fase pemulihan stress
             if (currentStressLevel >= maxStressLevel)
             {
                 isSpawnerActive = false;
@@ -207,11 +189,9 @@ public class FireGridSpawner : MonoBehaviour
         }
         else
         {
-            // Fase istirahat: stress berkurang bertahap per detik
             currentStressLevel -= stressDecayPerSecWhenPaused * Time.deltaTime;
             currentStressLevel = Mathf.Clamp(currentStressLevel, 0f, maxStressLevel);
 
-            // Aktif kembali saat menyentuh atau di bawah 50
             if (currentStressLevel <= resumeStressThreshold)
             {
                 isSpawnerActive = true;
@@ -241,17 +221,13 @@ public class FireGridSpawner : MonoBehaviour
 
     private void ExecuteFiveSecondTick()
     {
-        // Snapshot semua petak yang sedang terbakar saat tick dimulai
-        // agar api yang baru menyebar tidak langsung menyebar lagi di tick yang sama
         List<Vector2Int> currentBurningTiles = GetCurrentlyBurningTiles();
 
-        // 1. Jika ada api yang menyala, sebarkan api ke petak sekitar
         if (currentBurningTiles.Count > 0)
         {
             SpreadFireFromTiles(currentBurningTiles);
         }
 
-        // 2. Syarat utama memunculkan api baru: TIDAK ada api yang menyala di grid manapun saat itu
         if (CountBurningTiles() == 0)
         {
             SpawnRandomNewFires(newFireSpawnCount);
@@ -264,14 +240,12 @@ public class FireGridSpawner : MonoBehaviour
 
         foreach (Vector2Int source in burningSources)
         {
-            // Pastikan sumber masih menyala
             if (flammables[source.x, source.y] == null || !flammables[source.x, source.y].IsBurning)
                 continue;
 
             if (Random.value > spreadChancePerTile)
                 continue;
 
-            // Kumpulkan tetangga yang valid di sekitar sumber api
             List<Vector2Int> validNeighbors = new List<Vector2Int>();
             foreach (Vector2Int dir in directions)
             {
@@ -313,9 +287,6 @@ public class FireGridSpawner : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Menambahkan komponen Flammable secara otomatis jika belum ada, lalu menyalakan api.
-    /// </summary>
     public bool IgniteTile(int x, int y)
     {
         if (!IsInsideGrid(x, y) || !IsTileValidToIgnite(x, y))
@@ -323,14 +294,12 @@ public class FireGridSpawner : MonoBehaviour
 
         Flammable flammable = flammables[x, y];
 
-        // Otomatis tambahkan komponen Flammable saat grid pertama kali mendapat state burn
         if (flammable == null)
         {
             flammable = tiles[x, y].AddComponent<Flammable>();
             flammable.Initialize(BurnState.Unlit);
             flammables[x, y] = flammable;
 
-            // Subscribe event perubahan state
             int tileX = x;
             int tileY = y;
             flammable.OnIgnited += _ => HandleTileIgnited(tileX, tileY);
@@ -347,13 +316,10 @@ public class FireGridSpawner : MonoBehaviour
 
     private void HandleTileIgnited(int x, int y)
     {
-        if (burningMaterial != null)
-            tileRenderers[x, y].material = burningMaterial;
-
-        if (fireVfxPrefab != null && activeVfx[x, y] == null)
+        Vector3 tileCenter = tiles[x, y].transform.position;
+        if (FireVFXManager.Instance != null)
         {
-            Vector3 spawnPos = tileRenderers[x, y].bounds.center;
-            activeVfx[x, y] = Instantiate(fireVfxPrefab, spawnPos, Quaternion.identity, tiles[x, y].transform);
+            FireVFXManager.Instance.PlayIgniteVFX(new Vector2Int(x, y), tileCenter, tileSize, tiles[x, y].transform);
         }
 
         activeBurningCount = CountBurningTiles();
@@ -361,32 +327,26 @@ public class FireGridSpawner : MonoBehaviour
 
     private void HandleTileExtinguished(int x, int y)
     {
-        // Memadamkan api menurunkan stress level sebesar 10 per grid
         currentStressLevel = Mathf.Max(0f, currentStressLevel - stressDecreaseOnExtinguish);
 
-        if (extinguishedMaterial != null)
-            tileRenderers[x, y].material = extinguishedMaterial;
+        Vector3 tileCenter = tiles[x, y].transform.position;
+        if (FireVFXManager.Instance != null)
+        {
+            FireVFXManager.Instance.PlayExtinguishedVFX(new Vector2Int(x, y), tileCenter, tiles[x, y].transform);
+        }
 
-        RemoveTileVfx(x, y);
         activeBurningCount = CountBurningTiles();
     }
 
     private void HandleTileBurnedOut(int x, int y)
     {
-        if (burnedOutMaterial != null)
-            tileRenderers[x, y].material = burnedOutMaterial;
-
-        RemoveTileVfx(x, y);
-        activeBurningCount = CountBurningTiles();
-    }
-
-    private void RemoveTileVfx(int x, int y)
-    {
-        if (activeVfx[x, y] != null)
+        Vector3 tileCenter = tiles[x, y].transform.position;
+        if (FireVFXManager.Instance != null)
         {
-            Destroy(activeVfx[x, y]);
-            activeVfx[x, y] = null;
+            FireVFXManager.Instance.PlayBurnedOutVFX(new Vector2Int(x, y), tileCenter, tiles[x, y].transform);
         }
+
+        activeBurningCount = CountBurningTiles();
     }
 
     public bool IsTileValidToIgnite(int x, int y)
@@ -394,10 +354,8 @@ public class FireGridSpawner : MonoBehaviour
         if (!IsInsideGrid(x, y)) return false;
 
         Flammable flammable = flammables[x, y];
-        // Jika belum punya komponen Flammable, berarti masih Unlit (valid)
         if (flammable == null) return true;
 
-        // Jika sudah ada, cek apakah tidak sedang terbakar, tidak BurnedOut, dan cooldown sudah habis
         return flammable.CanIgnite;
     }
 

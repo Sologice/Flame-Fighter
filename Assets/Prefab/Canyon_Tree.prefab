@@ -10,7 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 558656943605832447}
   - component: {fileID: 636437940469987849}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Canyon_Tree
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -55,7 +55,7 @@ CapsuleCollider:
   m_Enabled: 1
   serializedVersion: 2
   m_Radius: 0.45
-  m_Height: 5
+  m_Height: 6
   m_Direction: 1
   m_Center: {x: 0, y: 2.5, z: 0}
 --- !u!1 &2854770973875736204

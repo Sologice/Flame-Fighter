@@ -105437,6 +105437,23 @@ Transform:
   - {fileID: 5801837492332829957}
   m_Father: {fileID: 2334570107112087704}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &3075029950333095136
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4048974584607938560}
+  - component: {fileID: 5487177864817946674}
+  m_Layer: 0
+  m_Name: Fire_VFXManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
 --- !u!1 &3097754740250293973
 GameObject:
   m_ObjectHideFlags: 0
@@ -106022,6 +106039,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!4 &4048974584607938560
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3075029950333095136}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -33.24733, y: -19.70716, z: 25.59116}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &4061338418875622201
 Transform:
   m_ObjectHideFlags: 0
@@ -106281,6 +106313,23 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!1 &5271303819759216203
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8909612291307476925}
+  - component: {fileID: 5456430074048584409}
+  m_Layer: 0
+  m_Name: Fire_GridManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
 --- !u!4 &5288777954104596367
 Transform:
   m_ObjectHideFlags: 0
@@ -106346,6 +106395,40 @@ Transform:
   - {fileID: 5375012430509497615}
   m_Father: {fileID: 3755265271431567975}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5456430074048584409
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5271303819759216203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61c3b8cad05e0a34cbecdcb11d71221c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FireGridSpawner
+  targetTerrain: {fileID: 1410040533}
+  gridWidth: 10
+  gridHeight: 10
+  tileSize: 1
+  tileColliderHeight: 0.5
+  fallbackYOffset: 0
+  centerGrid: 1
+  tileLayerName: Tile
+  initialBurnCount: 100
+  checkInterval: 5
+  newFireSpawnCount: 5
+  spreadChancePerTile: 0.5
+  spreadDiagonally: 0
+  maxSpreadNeighborsPerTile: 1
+  maxStressLevel: 500
+  resumeStressThreshold: 400
+  stressIncreasePerBurningTilePerSec: 1.5
+  stressDecreaseOnExtinguish: 10
+  stressDecayPerSecWhenPaused: 4
+  currentStressLevel: 0
+  isSpawnerActive: 1
+  activeBurningCount: 0
 --- !u!1 &5476928045469141494
 GameObject:
   m_ObjectHideFlags: 0
@@ -106362,6 +106445,39 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &5487177864817946674
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3075029950333095136}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa7416a868e671442a6a9e871df066ee, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FlameFighter.Fire.FireVFXManager
+  treeLayerMask:
+    serializedVersion: 2
+    m_Bits: 64
+  treeDetectionHeight: 4
+  treeOverlapRadius: 1.2
+  baseTreeFireYOffset: 1.5
+  useColliderCenterY: 0
+  treeFlameScaleMultiplier: 3
+  scaleVfxWithTree: 1
+  groundFireYOffset: 0.02
+  vfxFireFlame: {fileID: 372491096456747074, guid: b379e410e309ec74b5aee2439b982f03, type: 3}
+  vfxFireFlareUp: {fileID: 724698493006902726, guid: 81efcb988e33e2d241feaa47a551937f, type: 3}
+  vfxFireGrassSmall: {fileID: 193657903226296188, guid: 970e9f74eec72e68ec09f31b728e5abb, type: 3}
+  vfxFireEmbers: {fileID: 981290123715411837, guid: 35d15face10fad082f43190412abe5c0, type: 3}
+  vfxAmbientForestSmoke: {fileID: 0}
+  vfxAmbientEmbersWind: {fileID: 211428641747929468, guid: 5922e784f04ccc50f95ca28aaf66bbd9, type: 3}
+  vfxFireSteam: {fileID: 1087978736117357833, guid: 8156070db74c5cd444c8e51813bf0fa3, type: 3}
+  spawnFlameOnEmptyGround: 1
+  groundFlameScale: 0.65
+  flareUpDuration: 2.5
+  residualEmbersDuration: 3.5
 --- !u!1 &5504247362485789773
 GameObject:
   m_ObjectHideFlags: 0
@@ -107424,6 +107540,21 @@ Transform:
   - {fileID: 4360786285443923227}
   m_Father: {fileID: 3660751929554905414}
   m_LocalEulerAnglesHint: {x: -8.437, y: 8, z: 0}
+--- !u!4 &8909612291307476925
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5271303819759216203}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 6.14, y: -19.59088, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8965292285467839839
 GameObject:
   m_ObjectHideFlags: 0
@@ -107598,3 +107729,5 @@ SceneRoots:
   - {fileID: 1132104411}
   - {fileID: 1592165506}
   - {fileID: 84467684}
+  - {fileID: 8909612291307476925}
+  - {fileID: 4048974584607938560}
