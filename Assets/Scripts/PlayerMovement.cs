@@ -2,26 +2,38 @@ using UnityEngine;
 
 public class PlayerMovement : MonoBehaviour
 {
-    [SerializeField] private Camera cam;
+    private static readonly int IsSprayingHash = Animator.StringToHash("IsSpraying");
+    [SerializeField] private Animator animSpray;
+    [SerializeField] private ParticleSystem partSpray;
+    [SerializeField] private Camera camPlayer;
 
     [Header("Movement Settings")]
     [SerializeField] private float moveSpeed = 50f;
     [SerializeField] private Vector2 moveInput;
-
-    [Header("Rotation Settings")]
     [SerializeField] private Vector3 rot;
     [SerializeField] private float rotXMin = -45;
     [SerializeField] private float rotXMax = 15;
 
+    [Header("Spraying Settings")]
+    [SerializeField] private bool isSPraying = true;
+
     private void Start()
     {
-        if (cam == null)
-            cam = GetComponentInChildren<Camera>();
+        if (!camPlayer)
+            camPlayer = GetComponentInChildren<Camera>();
+        if (!animSpray)
+            animSpray = GetComponentInChildren<Animator>();
+        if (!partSpray)
+            partSpray = GetComponentInChildren<ParticleSystem>();
+
+        var main = partSpray.main;
+        main.loop = true;
     }
 
     private void FixedUpdate()
     {
         MovePlayer();
+        AnimPlayer();
     }
 
     private void OnEnable()
@@ -48,5 +60,10 @@ public class PlayerMovement : MonoBehaviour
         transform.localRotation = Quaternion.Euler(rot);
 
         // Debug.Log($"Moving by {(moveInput, 0f)}");
+    }
+
+    private void AnimPlayer()
+    {
+        animSpray.SetBool(IsSprayingHash, isSPraying);
     }
 }

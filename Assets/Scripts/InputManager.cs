@@ -4,7 +4,25 @@ using UnityEngine.InputSystem;
 
 public class InputManager : MonoBehaviour
 {
-    public static InputManager Instance { get; private set; }
+    private static InputManager outstance;
+    public static InputManager Instance
+    {
+        get
+        {
+            if (outstance == null)
+            {
+                outstance = FindFirstObjectByType<InputManager>();
+                if (outstance == null)
+                {
+                    var go = new GameObject("InputManager");
+                    outstance = go.AddComponent<InputManager>();
+                }
+            }
+            return outstance;
+        }
+        private set => outstance = value;
+    }
+
     private PlayerInputs PIA;
     private UDPReceive receiver;
 
@@ -55,6 +73,10 @@ public class InputManager : MonoBehaviour
 
         receiver.ClosePorts();
         PIA.Player.Disable();
+    }
+
+    private void OnDestroy()
+    {
         PIA.Dispose();
     }
 
