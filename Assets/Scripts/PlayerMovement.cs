@@ -4,7 +4,6 @@ public class PlayerMovement : MonoBehaviour
 {
     private static readonly int IsSprayingHash = Animator.StringToHash("IsSpraying");
     [SerializeField] private Animator animSpray;
-    [SerializeField] private ParticleSystem partSpray;
     [SerializeField] private Camera camPlayer;
 
     [Header("Movement Settings")]
@@ -23,11 +22,6 @@ public class PlayerMovement : MonoBehaviour
             camPlayer = GetComponentInChildren<Camera>();
         if (!animSpray)
             animSpray = GetComponentInChildren<Animator>();
-        if (!partSpray)
-            partSpray = GetComponentInChildren<ParticleSystem>();
-
-        var main = partSpray.main;
-        main.loop = true;
     }
 
     private void FixedUpdate()
