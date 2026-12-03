@@ -67,6 +67,6 @@
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "Flame-Fighter.slnx",
+    "dotnet.defaultSolution": "Sawit-Fighter.slnx",
     "dotrush.roslyn.projectOrSolutionFiles": []
 }

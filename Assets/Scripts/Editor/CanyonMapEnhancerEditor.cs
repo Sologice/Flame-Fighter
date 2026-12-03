@@ -76,6 +76,22 @@ namespace FlameFighter.Editor
             DestroyImmediate(tool);
         }
 
+        [MenuItem("Flame Fighter/Fix Canyon Tree Prefab for Terrain Brush", priority = 22)]
+        public static void FixTreePrefabMenu()
+        {
+            var tool = CreateInstance<CanyonMapEnhancerEditor>();
+            GameObject prefab = tool.EnsureTreePrefab();
+            Terrain terrain = FindActiveTerrain();
+            if (terrain != null)
+            {
+                RegisterTreePrototypeOnTerrain(terrain, prefab);
+                terrain.terrainData.RefreshPrototypes();
+                terrain.Flush();
+            }
+            DestroyImmediate(tool);
+            Debug.Log("<color=#81C784><b>[Canyon Map Enhancer]</b></color> Upgraded Canyon_Tree.prefab to a single root MeshRenderer (Terrain Paint Trees compatible)! Select Canyon_Tree in the Terrain Inspector and paint.");
+        }
+
         private void OnGUI()
         {
             EditorGUILayout.Space(8);
@@ -639,10 +655,13 @@ namespace FlameFighter.Editor
         // =========================================================================
         private GameObject EnsureTreePrefab()
         {
-            if (m_TreePrefab != null) return m_TreePrefab;
+            if (m_TreePrefab != null && m_TreePrefab.GetComponent<MeshRenderer>() != null)
+            {
+                return m_TreePrefab;
+            }
 
             GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(k_DefaultTreePrefabPath);
-            if (existing != null)
+            if (existing != null && existing.GetComponent<MeshRenderer>() != null)
             {
                 m_TreePrefab = existing;
                 return existing;
@@ -651,41 +670,87 @@ namespace FlameFighter.Editor
             EnsureDirectory("Assets/Prefab");
             EnsureDirectory(k_GeneratedFolder);
 
-            Mesh trunkMesh = GetOrCreateCylinderMesh("LowPoly_Trunk", 6, 0.25f, 0.14f, 4.2f);
-            Mesh canopyMesh = GetOrCreateConeMesh("LowPoly_Canopy", 6, 1.55f, 4.8f);
+            Mesh combinedTreeMesh = GetOrCreateCombinedTreeMesh();
             Material trunkMat = GetOrCreateColorMat("M_Canyon_Bark", new Color(0.22f, 0.15f, 0.11f));
             Material foliageMat = GetOrCreateColorMat("M_Canyon_Pine", new Color(0.12f, 0.22f, 0.13f));
 
             GameObject tempTree = new GameObject("Canyon_Tree");
-
-            GameObject trunk = new GameObject("Trunk");
-            trunk.transform.SetParent(tempTree.transform, false);
-            trunk.AddComponent<MeshFilter>().sharedMesh = trunkMesh;
-            trunk.AddComponent<MeshRenderer>().sharedMaterial = trunkMat;
-
-            for (int tier = 0; tier < 2; tier++)
-            {
-                GameObject foliage = new GameObject($"Canopy_{tier}");
-                foliage.transform.SetParent(tempTree.transform, false);
-                foliage.transform.localPosition = new Vector3(0f, 1.9f + tier * 1.75f, 0f);
-                foliage.transform.localScale = Vector3.one * (1f - tier * 0.28f);
-                foliage.transform.localRotation = Quaternion.Euler(0f, tier * 30f, 0f);
-                foliage.AddComponent<MeshFilter>().sharedMesh = canopyMesh;
-                foliage.AddComponent<MeshRenderer>().sharedMaterial = foliageMat;
-            }
+            tempTree.AddComponent<MeshFilter>().sharedMesh = combinedTreeMesh;
+            tempTree.AddComponent<MeshRenderer>().sharedMaterials = new[] { trunkMat, foliageMat };
 
             CapsuleCollider col = tempTree.AddComponent<CapsuleCollider>();
             col.center = new Vector3(0f, 2.5f, 0f);
             col.radius = 0.45f;
             col.height = 5.0f;
 
+            // Overwrites existing prefab in place (preserving GUID so Terrain & Scene instances stay linked)
             GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(tempTree, k_DefaultTreePrefabPath);
             DestroyImmediate(tempTree);
             AssetDatabase.SaveAssets();
 
             m_TreePrefab = savedPrefab;
-            Debug.Log($"<color=#81C784><b>[Canyon Map Enhancer]</b></color> Created shared tree prefab at {k_DefaultTreePrefabPath}");
+            Debug.Log($"<color=#81C784><b>[Canyon Map Enhancer]</b></color> Built Terrain-compatible single-mesh tree prefab at {k_DefaultTreePrefabPath}");
             return savedPrefab;
+        }
+
+        private static Mesh GetOrCreateCombinedTreeMesh()
+        {
+            string path = $"{k_GeneratedFolder}/LowPoly_Tree_Combined.asset";
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing != null) return existing;
+
+            Mesh trunkMesh = GetOrCreateCylinderMesh("LowPoly_Trunk", 6, 0.25f, 0.14f, 4.2f);
+            Mesh canopyMesh = GetOrCreateConeMesh("LowPoly_Canopy", 6, 1.55f, 4.8f);
+
+            var verts = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var trunkTris = new List<int>();
+            var canopyTris = new List<int>();
+
+            // Submesh 0: Trunk
+            AppendMeshTransformed(trunkMesh, Matrix4x4.identity, verts, normals, trunkTris);
+
+            // Submesh 1: Two stacked pine canopy tiers
+            for (int tier = 0; tier < 2; tier++)
+            {
+                Matrix4x4 mtx = Matrix4x4.TRS(
+                    new Vector3(0f, 1.9f + tier * 1.75f, 0f),
+                    Quaternion.Euler(0f, tier * 30f, 0f),
+                    Vector3.one * (1f - tier * 0.28f)
+                );
+                AppendMeshTransformed(canopyMesh, mtx, verts, normals, canopyTris);
+            }
+
+            Mesh combined = new Mesh
+            {
+                name = "LowPoly_Tree_Combined",
+                subMeshCount = 2
+            };
+            combined.SetVertices(verts);
+            combined.SetNormals(normals);
+            combined.SetTriangles(trunkTris, 0);
+            combined.SetTriangles(canopyTris, 1);
+            combined.RecalculateBounds();
+
+            AssetDatabase.CreateAsset(combined, path);
+            return combined;
+        }
+
+        private static void AppendMeshTransformed(Mesh src, Matrix4x4 mtx, List<Vector3> outVerts, List<Vector3> outNormals, List<int> outTris)
+        {
+            int baseIdx = outVerts.Count;
+            Vector3[] sv = src.vertices;
+            Vector3[] sn = src.normals;
+            for (int i = 0; i < sv.Length; i++)
+            {
+                outVerts.Add(mtx.MultiplyPoint3x4(sv[i]));
+                outNormals.Add(mtx.MultiplyVector(sn[i]).normalized);
+            }
+            int[] st = src.triangles;
+            for (int i = 0; i < st.Length; i++)
+            {
+                outTris.Add(baseIdx + st[i]);
+            }
         }
 
         private static void RegisterTreePrototypeOnTerrain(Terrain terrain, GameObject treePrefab)
@@ -694,13 +759,24 @@ namespace FlameFighter.Editor
 
             TerrainData td = terrain.terrainData;
             var prototypes = new List<TreePrototype>(td.treePrototypes);
+            bool found = false;
             foreach (var p in prototypes)
             {
-                if (p.prefab == treePrefab) return;
+                if (p.prefab == treePrefab)
+                {
+                    found = true;
+                    break;
+                }
             }
 
-            prototypes.Add(new TreePrototype { prefab = treePrefab, bendFactor = 0.5f });
-            td.treePrototypes = prototypes.ToArray();
+            if (!found)
+            {
+                prototypes.Add(new TreePrototype { prefab = treePrefab, bendFactor = 0.5f });
+                td.treePrototypes = prototypes.ToArray();
+            }
+
+            td.RefreshPrototypes();
+            terrain.Flush();
             EditorUtility.SetDirty(td);
         }
 
