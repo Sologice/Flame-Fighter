@@ -143,21 +143,21 @@ namespace FlameFighter.Fire
                 Vector3 groundCenterPos = tileCenterWorld + Vector3.up * groundFireYOffset;
                 List<GameObject> groundVfxList = new List<GameObject>();
 
-                SpawnOneShotVFX(vfxFireFlareUp, groundCenterPos, parentTile, flareUpDuration);
+                SpawnOneShotVFX(vfxFireFlareUp, groundCenterPos, transform, flareUpDuration);
 
-                GameObject grassFire = SpawnLoopVFX(vfxFireGrassSmall, groundCenterPos, parentTile);
+                GameObject grassFire = SpawnLoopVFX(vfxFireGrassSmall, groundCenterPos, transform);
                 if (grassFire != null) groundVfxList.Add(grassFire);
 
                 if (spawnFlameOnEmptyGround)
                 {
-                    GameObject groundFlame = SpawnLoopVFX(vfxFireFlame, groundCenterPos, parentTile, groundFlameScale);
+                    GameObject groundFlame = SpawnLoopVFX(vfxFireFlame, groundCenterPos, transform, groundFlameScale);
                     if (groundFlame != null) groundVfxList.Add(groundFlame);
                 }
 
-                GameObject embers = SpawnLoopVFX(vfxFireEmbers, groundCenterPos, parentTile);
+                GameObject embers = SpawnLoopVFX(vfxFireEmbers, groundCenterPos, transform);
                 if (embers != null) groundVfxList.Add(embers);
 
-                GameObject smoke = SpawnLoopVFX(vfxAmbientForestSmoke, groundCenterPos, parentTile);
+                GameObject smoke = SpawnLoopVFX(vfxAmbientForestSmoke, groundCenterPos, transform);
                 if (smoke != null) groundVfxList.Add(smoke);
 
                 activeGroundLoops[gridPos] = groundVfxList;
@@ -193,8 +193,8 @@ namespace FlameFighter.Fire
             else
             {
                 Vector3 spawnPos = tileCenterWorld + Vector3.up * groundFireYOffset;
-                SpawnOneShotVFX(vfxFireEmbers, spawnPos, parentTile, residualEmbersDuration);
-                SpawnOneShotVFX(vfxFireSteam, spawnPos, parentTile, 2.5f);
+                SpawnOneShotVFX(vfxFireEmbers, spawnPos, transform, residualEmbersDuration);
+                SpawnOneShotVFX(vfxFireSteam, spawnPos, transform, 2.5f);
             }
         }
 
@@ -232,9 +232,9 @@ namespace FlameFighter.Fire
             else
             {
                 Vector3 spawnPos = tileCenterWorld + Vector3.up * groundFireYOffset;
-                SpawnOneShotVFX(vfxFireEmbers, spawnPos, parentTile, residualEmbersDuration);
+                SpawnOneShotVFX(vfxFireEmbers, spawnPos, transform, residualEmbersDuration);
 
-                GameObject aftermathSmoke = SpawnLoopVFX(vfxAmbientForestSmoke, spawnPos, parentTile);
+                GameObject aftermathSmoke = SpawnLoopVFX(vfxAmbientForestSmoke, spawnPos, transform);
                 if (aftermathSmoke != null)
                 {
                     activeGroundLoops[gridPos] = new List<GameObject> { aftermathSmoke };
