@@ -13,6 +13,7 @@ public class FireGridSpawner : MonoBehaviour
     [SerializeField] private float fallbackYOffset = 0f;
     [SerializeField] private bool centerGrid = true;
     [SerializeField] private string tileLayerName = "Tile";
+    [SerializeField] private string burnedTileLayerName = "TileBurned";
 
     [Header("Spawner & Spread Settings")]
     [SerializeField] private int initialBurnCount = 5;
@@ -44,6 +45,7 @@ public class FireGridSpawner : MonoBehaviour
 
     private float intervalTimer;
     private int cachedTileLayer = -1;
+    private int cachedBurnedTileLayer = -1;
 
     private static readonly Vector2Int[] CardinalDirections =
     {
@@ -105,6 +107,7 @@ public class FireGridSpawner : MonoBehaviour
         flammables = new Flammable[gridWidth, gridHeight];
 
         cachedTileLayer = LayerMask.NameToLayer(tileLayerName);
+        cachedBurnedTileLayer = LayerMask.NameToLayer(burnedTileLayerName);
         Vector3 boundsOffset = centerGrid
             ? new Vector3((gridWidth * tileSize) * 0.5f, 0f, (gridHeight * tileSize) * 0.5f)
             : Vector3.zero;
@@ -316,6 +319,11 @@ public class FireGridSpawner : MonoBehaviour
 
     private void HandleTileIgnited(int x, int y)
     {
+        if (cachedBurnedTileLayer >= 0)
+        {
+            tiles[x, y].layer = cachedBurnedTileLayer;
+        }
+
         Vector3 tileCenter = tiles[x, y].transform.position;
         if (FireVFXManager.Instance != null)
         {
@@ -327,6 +335,11 @@ public class FireGridSpawner : MonoBehaviour
 
     private void HandleTileExtinguished(int x, int y)
     {
+        if (cachedTileLayer >= 0)
+        {
+            tiles[x, y].layer = cachedTileLayer;
+        }
+
         currentStressLevel = Mathf.Max(0f, currentStressLevel - stressDecreaseOnExtinguish);
 
         Vector3 tileCenter = tiles[x, y].transform.position;
@@ -340,6 +353,11 @@ public class FireGridSpawner : MonoBehaviour
 
     private void HandleTileBurnedOut(int x, int y)
     {
+        if (cachedTileLayer >= 0)
+        {
+            tiles[x, y].layer = cachedTileLayer;
+        }
+
         Vector3 tileCenter = tiles[x, y].transform.position;
         if (FireVFXManager.Instance != null)
         {
