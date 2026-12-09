@@ -4,18 +4,33 @@ using FlameFighter.Fire;
 
 public class FireGridSpawner : MonoBehaviour
 {
+    private struct TileCellData
+    {
+        public Vector3 worldPosition;
+        public BurnState state;
+        public float cooldownRemaining;
+        public GameObject activeTileObject;
+    }
+
     [Header("Grid & Terrain Configuration")]
     [SerializeField] private Terrain targetTerrain;
-    [SerializeField] private int gridWidth = 10;
-    [SerializeField] private int gridHeight = 10;
+    [SerializeField] private int gridWidth = 100;
+    [SerializeField] private int gridHeight = 100;
     [SerializeField] private float tileSize = 1f;
     [SerializeField] private float tileColliderHeight = 0.5f;
     [SerializeField] private float fallbackYOffset = 0f;
     [SerializeField] private bool centerGrid = true;
     [SerializeField] private string tileLayerName = "Tile";
+    [SerializeField] private string burnedTileLayerName = "TileBurned";
+
+    [Header("Object Pooling Settings")]
+    [Tooltip("Jumlah awal GameObject tile yang disiapkan di pool (sesuaikan dengan initialBurnCount).")]
+    [SerializeField] private int initialPoolSize = 150;
+    [Tooltip("Durasi basah sebelum petak yang dipadamkan bisa terbakar kembali.")]
+    [SerializeField] private float reignitionCooldown = 6f;
 
     [Header("Spawner & Spread Settings")]
-    [SerializeField] private int initialBurnCount = 5;
+    [SerializeField] private int initialBurnCount = 100;
     [SerializeField] private float checkInterval = 5f;
     [SerializeField] private int newFireSpawnCount = 1;
 
@@ -39,11 +54,27 @@ public class FireGridSpawner : MonoBehaviour
     [SerializeField] private bool isSpawnerActive = true;
     [SerializeField] private int activeBurningCount = 0;
 
-    private GameObject[,] tiles;
-    private Flammable[,] flammables;
+    // Grid data murni (tanpa GameObject untuk petak yang tidak terbakar)
+    private TileCellData[,] gridData;
+
+    // Object Pool untuk petak yang sedang terbakar
+    private readonly Queue<GameObject> tilePool = new Queue<GameObject>();
+    private readonly Dictionary<Flammable, Vector2Int> flammableToCoord = new Dictionary<Flammable, Vector2Int>();
+    private readonly Dictionary<GameObject, Flammable> objectToFlammable = new Dictionary<GameObject, Flammable>();
+    private readonly Dictionary<GameObject, BoxCollider> objectToCollider = new Dictionary<GameObject, BoxCollider>();
+
+    // Struktur data O(1) untuk tracking state tanpa scan 100x100
+    private readonly HashSet<Vector2Int> activeBurningCoords = new HashSet<Vector2Int>();
+    private readonly List<Vector2Int> coolingDownCoords = new List<Vector2Int>();
+    private readonly List<Vector2Int> validIgnitableCoords = new List<Vector2Int>();
+    private readonly Dictionary<Vector2Int, int> validCoordIndexMap = new Dictionary<Vector2Int, int>();
+    private readonly List<Vector2Int> tickSnapshotBuffer = new List<Vector2Int>();
 
     private float intervalTimer;
     private int cachedTileLayer = -1;
+    private int cachedBurnedTileLayer = -1;
+    private Vector3 defaultTileColliderSize;
+    private int totalCreatedPoolObjects = 0;
 
     private static readonly Vector2Int[] CardinalDirections =
     {
@@ -68,7 +99,7 @@ public class FireGridSpawner : MonoBehaviour
     public float CurrentStressLevel => currentStressLevel;
     public float MaxStressLevel => maxStressLevel;
     public bool IsSpawnerActive => isSpawnerActive;
-    public int ActiveBurningCount => activeBurningCount;
+    public int ActiveBurningCount => activeBurningCoords.Count;
 
     private void Start()
     {
@@ -77,12 +108,14 @@ public class FireGridSpawner : MonoBehaviour
             targetTerrain = Terrain.activeTerrain;
         }
 
-        GenerateGrid();
+        InitializeGridData();
+        PrewarmPool(Mathf.Max(initialPoolSize, initialBurnCount));
         SpawnInitialFires();
     }
 
     private void Update()
     {
+        UpdateCooldowns();
         UpdateStressDirector();
 
         if (!isSpawnerActive) return;
@@ -95,83 +128,188 @@ public class FireGridSpawner : MonoBehaviour
         }
     }
 
-    #region Procedural Grid Generation
+    #region Data Grid & Object Pool Setup
 
-    public void GenerateGrid()
+    public void InitializeGridData()
     {
-        ClearExistingGrid();
+        // Kembalikan semua tile aktif jika grid di-generate ulang
+        if (gridData != null)
+        {
+            tickSnapshotBuffer.Clear();
+            foreach (Vector2Int coord in activeBurningCoords)
+            {
+                tickSnapshotBuffer.Add(coord);
+            }
+            for (int i = 0; i < tickSnapshotBuffer.Count; i++)
+            {
+                Vector2Int c = tickSnapshotBuffer[i];
+                ReturnTileToPool(gridData[c.x, c.y].activeTileObject);
+            }
+        }
 
-        tiles = new GameObject[gridWidth, gridHeight];
-        flammables = new Flammable[gridWidth, gridHeight];
+        activeBurningCoords.Clear();
+        coolingDownCoords.Clear();
+        validIgnitableCoords.Clear();
+        validCoordIndexMap.Clear();
 
+        gridData = new TileCellData[gridWidth, gridHeight];
         cachedTileLayer = LayerMask.NameToLayer(tileLayerName);
+        cachedBurnedTileLayer = LayerMask.NameToLayer(burnedTileLayerName);
+        defaultTileColliderSize = new Vector3(tileSize, tileColliderHeight, tileSize);
+
         Vector3 boundsOffset = centerGrid
             ? new Vector3((gridWidth * tileSize) * 0.5f, 0f, (gridHeight * tileSize) * 0.5f)
             : Vector3.zero;
+
+        bool hasTerrain = targetTerrain != null;
+        float terrainBaseY = hasTerrain ? targetTerrain.transform.position.y : 0f;
 
         for (int x = 0; x < gridWidth; x++)
         {
             for (int y = 0; y < gridHeight; y++)
             {
-                tiles[x, y] = GenerateSingleTile(x, y, boundsOffset);
-            }
-        }
-    }
+                float localCenterX = (x + 0.5f) * tileSize - boundsOffset.x;
+                float localCenterZ = (y + 0.5f) * tileSize - boundsOffset.z;
+                Vector3 worldCenter = transform.TransformPoint(new Vector3(localCenterX, fallbackYOffset, localCenterZ));
 
-    private GameObject GenerateSingleTile(int x, int y, Vector3 boundsOffset)
-    {
-        GameObject tileObject = new GameObject($"Tile_X:{x}_Y:{y}");
-        tileObject.transform.SetParent(transform, false);
+                float terrainHeight = hasTerrain
+                    ? targetTerrain.SampleHeight(worldCenter) + terrainBaseY
+                    : fallbackYOffset;
 
-        float localCenterX = (x + 0.5f) * tileSize - boundsOffset.x;
-        float localCenterZ = (y + 0.5f) * tileSize - boundsOffset.z;
-        Vector3 worldCenter = transform.TransformPoint(new Vector3(localCenterX, fallbackYOffset, localCenterZ));
+                worldCenter.y = terrainHeight;
 
-        float terrainHeight = fallbackYOffset;
-        if (targetTerrain != null)
-        {
-            terrainHeight = targetTerrain.SampleHeight(worldCenter) + targetTerrain.transform.position.y;
-        }
-
-        tileObject.transform.position = new Vector3(worldCenter.x, terrainHeight, worldCenter.z);
-
-        if (cachedTileLayer >= 0)
-        {
-            tileObject.layer = cachedTileLayer;
-        }
-
-        BoxCollider boxCollider = tileObject.AddComponent<BoxCollider>();
-        boxCollider.size = new Vector3(tileSize, tileColliderHeight, tileSize);
-        boxCollider.center = Vector3.zero;
-
-        return tileObject;
-    }
-
-    private void ClearExistingGrid()
-    {
-        if (tiles == null) return;
-
-        for (int x = 0; x < tiles.GetLength(0); x++)
-        {
-            for (int y = 0; y < tiles.GetLength(1); y++)
-            {
-                if (tiles[x, y] != null)
+                gridData[x, y] = new TileCellData
                 {
-                    Destroy(tiles[x, y]);
-                }
+                    worldPosition = worldCenter,
+                    state = BurnState.Unlit,
+                    cooldownRemaining = 0f,
+                    activeTileObject = null
+                };
+
+                AddValidCoord(new Vector2Int(x, y));
             }
         }
 
         activeBurningCount = 0;
     }
 
+    private void PrewarmPool(int count)
+    {
+        while (totalCreatedPoolObjects < count)
+        {
+            GameObject pooledObj = CreateNewPooledTileObject();
+            pooledObj.SetActive(false);
+            tilePool.Enqueue(pooledObj);
+        }
+    }
+
+    private GameObject CreateNewPooledTileObject()
+    {
+        totalCreatedPoolObjects++;
+        GameObject obj = new GameObject($"PooledFireTile_{totalCreatedPoolObjects}");
+        obj.transform.SetParent(transform, false);
+
+        if (cachedTileLayer >= 0)
+        {
+            obj.layer = cachedTileLayer;
+        }
+
+        BoxCollider box = obj.AddComponent<BoxCollider>();
+        box.size = defaultTileColliderSize;
+        box.center = Vector3.zero;
+
+        Flammable flammable = obj.AddComponent<Flammable>();
+        flammable.Initialize(BurnState.Unlit);
+
+        // Subscribe event sekali saja seumur hidup object pool (Zero GC allocation)
+        flammable.OnExtinguished += HandlePooledTileExtinguished;
+        flammable.OnBurnedOut += HandlePooledTileBurnedOut;
+
+        objectToFlammable[obj] = flammable;
+        objectToCollider[obj] = box;
+
+        return obj;
+    }
+
+    private GameObject GetTileFromPool(Vector2Int coord, Vector3 worldPos)
+    {
+        GameObject obj = tilePool.Count > 0 ? tilePool.Dequeue() : CreateNewPooledTileObject();
+
+        obj.name = $"ActiveTile_X:{coord.x}_Y:{coord.y}";
+        obj.transform.position = worldPos;
+
+        if (cachedBurnedTileLayer >= 0)
+        {
+            obj.layer = cachedBurnedTileLayer;
+        }
+
+        if (objectToCollider.TryGetValue(obj, out BoxCollider box))
+        {
+            box.center = Vector3.zero;
+            box.size = defaultTileColliderSize;
+        }
+
+        obj.SetActive(true);
+        return obj;
+    }
+
+    private void ReturnTileToPool(GameObject obj)
+    {
+        if (obj == null) return;
+
+        if (objectToFlammable.TryGetValue(obj, out Flammable flammable))
+        {
+            flammableToCoord.Remove(flammable);
+        }
+
+        if (objectToCollider.TryGetValue(obj, out BoxCollider box))
+        {
+            box.center = Vector3.zero;
+            box.size = defaultTileColliderSize;
+        }
+
+        if (cachedTileLayer >= 0)
+        {
+            obj.layer = cachedTileLayer;
+        }
+
+        obj.SetActive(false);
+        tilePool.Enqueue(obj);
+    }
+
     #endregion
 
-    #region L4D2 Stress Director Logic
+    #region O(1) Cooldown & Stress Director
+
+    private void UpdateCooldowns()
+    {
+        if (coolingDownCoords.Count == 0) return;
+
+        float dt = Time.deltaTime;
+        for (int i = coolingDownCoords.Count - 1; i >= 0; i--)
+        {
+            Vector2Int coord = coolingDownCoords[i];
+            gridData[coord.x, coord.y].cooldownRemaining -= dt;
+
+            if (gridData[coord.x, coord.y].cooldownRemaining <= 0f)
+            {
+                gridData[coord.x, coord.y].cooldownRemaining = 0f;
+                gridData[coord.x, coord.y].state = BurnState.Unlit;
+
+                // Swap-back remove dari coolingDownCoords
+                int lastIdx = coolingDownCoords.Count - 1;
+                coolingDownCoords[i] = coolingDownCoords[lastIdx];
+                coolingDownCoords.RemoveAt(lastIdx);
+
+                // Petak kembali valid untuk dibakar
+                AddValidCoord(coord);
+            }
+        }
+    }
 
     private void UpdateStressDirector()
     {
-        activeBurningCount = CountBurningTiles();
+        activeBurningCount = activeBurningCoords.Count;
 
         if (isSpawnerActive)
         {
@@ -206,212 +344,212 @@ public class FireGridSpawner : MonoBehaviour
 
     private void SpawnInitialFires()
     {
-        List<Vector2Int> validTiles = GetAllValidTiles();
-        int countToSpawn = Mathf.Min(initialBurnCount, validTiles.Count);
-
-        for (int i = 0; i < countToSpawn; i++)
-        {
-            int randomIndex = Random.Range(0, validTiles.Count);
-            Vector2Int chosen = validTiles[randomIndex];
-            validTiles.RemoveAt(randomIndex);
-
-            IgniteTile(chosen.x, chosen.y);
-        }
+        SpawnRandomNewFires(initialBurnCount);
     }
 
     private void ExecuteFiveSecondTick()
     {
-        List<Vector2Int> currentBurningTiles = GetCurrentlyBurningTiles();
-
-        if (currentBurningTiles.Count > 0)
+        if (activeBurningCoords.Count > 0)
         {
-            SpreadFireFromTiles(currentBurningTiles);
+            SpreadFireFromActiveTiles();
         }
 
-        if (CountBurningTiles() == 0)
+        // Syarat utama memunculkan api baru: tidak ada api yang menyala di grid manapun saat itu
+        if (activeBurningCoords.Count == 0)
         {
             SpawnRandomNewFires(newFireSpawnCount);
         }
     }
 
-    private void SpreadFireFromTiles(List<Vector2Int> burningSources)
+    private void SpreadFireFromActiveTiles()
     {
+        // Salin ke buffer agar api yang baru menyebar tidak ikut menyebar di tick yang sama
+        tickSnapshotBuffer.Clear();
+        foreach (Vector2Int coord in activeBurningCoords)
+        {
+            tickSnapshotBuffer.Add(coord);
+        }
+
         Vector2Int[] directions = spreadDiagonally ? AllDirections : CardinalDirections;
 
-        foreach (Vector2Int source in burningSources)
+        for (int i = 0; i < tickSnapshotBuffer.Count; i++)
         {
-            if (flammables[source.x, source.y] == null || !flammables[source.x, source.y].IsBurning)
+            Vector2Int source = tickSnapshotBuffer[i];
+            if (gridData[source.x, source.y].state != BurnState.Burning)
                 continue;
 
             if (Random.value > spreadChancePerTile)
                 continue;
 
-            List<Vector2Int> validNeighbors = new List<Vector2Int>();
-            foreach (Vector2Int dir in directions)
-            {
-                int nx = source.x + dir.x;
-                int ny = source.y + dir.y;
+            // Pilih acak hingga maxSpreadNeighborsPerTile tanpa alokasi List baru
+            int validFound = 0;
+            Vector2Int chosenNeighbor = Vector2Int.zero;
 
-                if (IsInsideGrid(nx, ny) && IsTileValidToIgnite(nx, ny))
+            for (int d = 0; d < directions.Length; d++)
+            {
+                int nx = source.x + directions[d].x;
+                int ny = source.y + directions[d].y;
+
+                if (IsTileValidToIgnite(nx, ny))
                 {
-                    validNeighbors.Add(new Vector2Int(nx, ny));
+                    validFound++;
+                    // Reservoir sampling agar pemilihan tetangga merata tanpa alokasi memori
+                    if (Random.Range(0, validFound) == 0)
+                    {
+                        chosenNeighbor = new Vector2Int(nx, ny);
+                    }
                 }
             }
 
-            if (validNeighbors.Count == 0) continue;
-
-            int spreadCount = Mathf.Min(maxSpreadNeighborsPerTile, validNeighbors.Count);
-            for (int i = 0; i < spreadCount; i++)
+            if (validFound > 0)
             {
-                int randIdx = Random.Range(0, validNeighbors.Count);
-                Vector2Int target = validNeighbors[randIdx];
-                validNeighbors.RemoveAt(randIdx);
+                IgniteTile(chosenNeighbor.x, chosenNeighbor.y);
 
-                IgniteTile(target.x, target.y);
+                // Jika maxSpreadNeighborsPerTile > 1, lakukan iterasi tambahan jika diperlukan
+                if (maxSpreadNeighborsPerTile > 1)
+                {
+                    int extraSpreads = 1;
+                    for (int d = 0; d < directions.Length && extraSpreads < maxSpreadNeighborsPerTile; d++)
+                    {
+                        int nx = source.x + directions[d].x;
+                        int ny = source.y + directions[d].y;
+                        if (IsTileValidToIgnite(nx, ny))
+                        {
+                            IgniteTile(nx, ny);
+                            extraSpreads++;
+                        }
+                    }
+                }
             }
         }
     }
 
     private void SpawnRandomNewFires(int count)
     {
-        List<Vector2Int> validTiles = GetAllValidTiles();
-        int spawnAmount = Mathf.Min(count, validTiles.Count);
+        int spawnAmount = Mathf.Min(count, validIgnitableCoords.Count);
 
         for (int i = 0; i < spawnAmount; i++)
         {
-            int randIdx = Random.Range(0, validTiles.Count);
-            Vector2Int chosen = validTiles[randIdx];
-            validTiles.RemoveAt(randIdx);
+            if (validIgnitableCoords.Count == 0) break;
 
+            int randIdx = Random.Range(0, validIgnitableCoords.Count);
+            Vector2Int chosen = validIgnitableCoords[randIdx];
             IgniteTile(chosen.x, chosen.y);
         }
     }
 
     public bool IgniteTile(int x, int y)
     {
-        if (!IsInsideGrid(x, y) || !IsTileValidToIgnite(x, y))
+        if (!IsTileValidToIgnite(x, y))
             return false;
 
-        Flammable flammable = flammables[x, y];
+        Vector2Int coord = new Vector2Int(x, y);
+        Vector3 tileWorldPos = gridData[x, y].worldPosition;
 
-        if (flammable == null)
+        // Ambil tile object dari pool
+        GameObject tileObj = GetTileFromPool(coord, tileWorldPos);
+        Flammable flammable = objectToFlammable[tileObj];
+
+        flammableToCoord[flammable] = coord;
+        gridData[x, y].state = BurnState.Burning;
+        gridData[x, y].activeTileObject = tileObj;
+
+        RemoveValidCoord(coord);
+        activeBurningCoords.Add(coord);
+        activeBurningCount = activeBurningCoords.Count;
+
+        // Reset status Flammable ke Unlit lalu nyalakan
+        flammable.Initialize(BurnState.Unlit);
+        flammable.Ignite();
+
+        if (FireVFXManager.Instance != null)
         {
-            flammable = tiles[x, y].AddComponent<Flammable>();
-            flammable.Initialize(BurnState.Unlit);
-            flammables[x, y] = flammable;
-
-            int tileX = x;
-            int tileY = y;
-            flammable.OnIgnited += _ => HandleTileIgnited(tileX, tileY);
-            flammable.OnExtinguished += _ => HandleTileExtinguished(tileX, tileY);
-            flammable.OnBurnedOut += _ => HandleTileBurnedOut(tileX, tileY);
+            FireVFXManager.Instance.PlayIgniteVFX(coord, tileWorldPos, tileSize, tileObj.transform);
         }
 
-        return flammable.Ignite();
+        return true;
     }
 
     #endregion
 
-    #region Event Handlers & Helpers
+    #region Pooled Event Handlers & O(1) Index Helpers
 
-    private void HandleTileIgnited(int x, int y)
+    private void HandlePooledTileExtinguished(Flammable flammable)
     {
-        Vector3 tileCenter = tiles[x, y].transform.position;
-        if (FireVFXManager.Instance != null)
-        {
-            FireVFXManager.Instance.PlayIgniteVFX(new Vector2Int(x, y), tileCenter, tileSize, tiles[x, y].transform);
-        }
+        if (!flammableToCoord.TryGetValue(flammable, out Vector2Int coord))
+            return;
 
-        activeBurningCount = CountBurningTiles();
-    }
+        GameObject tileObj = gridData[coord.x, coord.y].activeTileObject;
+        Vector3 tileWorldPos = gridData[coord.x, coord.y].worldPosition;
 
-    private void HandleTileExtinguished(int x, int y)
-    {
+        activeBurningCoords.Remove(coord);
+        activeBurningCount = activeBurningCoords.Count;
         currentStressLevel = Mathf.Max(0f, currentStressLevel - stressDecreaseOnExtinguish);
 
-        Vector3 tileCenter = tiles[x, y].transform.position;
+        gridData[coord.x, coord.y].state = BurnState.Extinguished;
+        gridData[coord.x, coord.y].cooldownRemaining = reignitionCooldown;
+        gridData[coord.x, coord.y].activeTileObject = null;
+        coolingDownCoords.Add(coord);
+
         if (FireVFXManager.Instance != null)
         {
-            FireVFXManager.Instance.PlayExtinguishedVFX(new Vector2Int(x, y), tileCenter, tiles[x, y].transform);
+            FireVFXManager.Instance.PlayExtinguishedVFX(coord, tileWorldPos, tileObj != null ? tileObj.transform : null);
         }
 
-        activeBurningCount = CountBurningTiles();
+        ReturnTileToPool(tileObj);
     }
 
-    private void HandleTileBurnedOut(int x, int y)
+    private void HandlePooledTileBurnedOut(Flammable flammable)
     {
-        Vector3 tileCenter = tiles[x, y].transform.position;
+        if (!flammableToCoord.TryGetValue(flammable, out Vector2Int coord))
+            return;
+
+        GameObject tileObj = gridData[coord.x, coord.y].activeTileObject;
+        Vector3 tileWorldPos = gridData[coord.x, coord.y].worldPosition;
+
+        activeBurningCoords.Remove(coord);
+        activeBurningCount = activeBurningCoords.Count;
+
+        // Permanen BurnedOut: tidak dimasukkan kembali ke validIgnitableCoords
+        gridData[coord.x, coord.y].state = BurnState.BurnedOut;
+        gridData[coord.x, coord.y].activeTileObject = null;
+
         if (FireVFXManager.Instance != null)
         {
-            FireVFXManager.Instance.PlayBurnedOutVFX(new Vector2Int(x, y), tileCenter, tiles[x, y].transform);
+            FireVFXManager.Instance.PlayBurnedOutVFX(coord, tileWorldPos, tileObj != null ? tileObj.transform : null);
         }
 
-        activeBurningCount = CountBurningTiles();
+        ReturnTileToPool(tileObj);
+    }
+
+    private void AddValidCoord(Vector2Int coord)
+    {
+        if (validCoordIndexMap.ContainsKey(coord)) return;
+
+        validCoordIndexMap[coord] = validIgnitableCoords.Count;
+        validIgnitableCoords.Add(coord);
+    }
+
+    private void RemoveValidCoord(Vector2Int coord)
+    {
+        if (!validCoordIndexMap.TryGetValue(coord, out int index)) return;
+
+        int lastIdx = validIgnitableCoords.Count - 1;
+        Vector2Int lastCoord = validIgnitableCoords[lastIdx];
+
+        validIgnitableCoords[index] = lastCoord;
+        validCoordIndexMap[lastCoord] = index;
+
+        validIgnitableCoords.RemoveAt(lastIdx);
+        validCoordIndexMap.Remove(coord);
     }
 
     public bool IsTileValidToIgnite(int x, int y)
     {
-        if (!IsInsideGrid(x, y)) return false;
+        if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight)
+            return false;
 
-        Flammable flammable = flammables[x, y];
-        if (flammable == null) return true;
-
-        return flammable.CanIgnite;
-    }
-
-    private List<Vector2Int> GetAllValidTiles()
-    {
-        List<Vector2Int> valid = new List<Vector2Int>();
-        for (int x = 0; x < gridWidth; x++)
-        {
-            for (int y = 0; y < gridHeight; y++)
-            {
-                if (IsTileValidToIgnite(x, y))
-                {
-                    valid.Add(new Vector2Int(x, y));
-                }
-            }
-        }
-        return valid;
-    }
-
-    private List<Vector2Int> GetCurrentlyBurningTiles()
-    {
-        List<Vector2Int> burning = new List<Vector2Int>();
-        for (int x = 0; x < gridWidth; x++)
-        {
-            for (int y = 0; y < gridHeight; y++)
-            {
-                if (flammables[x, y] != null && flammables[x, y].IsBurning)
-                {
-                    burning.Add(new Vector2Int(x, y));
-                }
-            }
-        }
-        return burning;
-    }
-
-    private int CountBurningTiles()
-    {
-        int count = 0;
-        if (flammables == null) return 0;
-
-        for (int x = 0; x < gridWidth; x++)
-        {
-            for (int y = 0; y < gridHeight; y++)
-            {
-                if (flammables[x, y] != null && flammables[x, y].IsBurning)
-                {
-                    count++;
-                }
-            }
-        }
-        return count;
-    }
-
-    private bool IsInsideGrid(int x, int y)
-    {
-        return x >= 0 && x < gridWidth && y >= 0 && y < gridHeight;
+        return gridData[x, y].state == BurnState.Unlit;
     }
 
     #endregion

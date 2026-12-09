@@ -12,6 +12,7 @@ namespace FlameFighter.Fire
             public int treeInstanceId;
             public Vector3 fireCenterWorldPos;
             public float scaleY;
+            public Bounds treeWorldBounds;
         }
 
         [Header("Tree Detection Settings")]
@@ -56,14 +57,26 @@ namespace FlameFighter.Fire
         [Tooltip("Durasi singkat VFX_Fire_Embers saat petak mati (Extinguished / BurnedOut).")]
         [SerializeField] private float residualEmbersDuration = 3.5f;
 
+        [Header("Dynamic Grid Collider Settings")]
+        [Tooltip("Jika true, BoxCollider grid akan membesar mengikuti ukuran pohon saat terbakar.")]
+        [SerializeField] private bool resizeGridColliderToTree = true;
+        [Tooltip("Pengali ukuran collider terhadap ukuran pohon (misal 1.1 = 10% lebih lebar agar mudah disiram).")]
+        [SerializeField] private float treeColliderPaddingMultiplier = 1.1f;
+
         // VFX loop untuk petak tanah tanpa pohon
         private readonly Dictionary<Vector2Int, List<GameObject>> activeGroundLoops = new Dictionary<Vector2Int, List<GameObject>>();
 
         // VFX loop untuk masing-masing pohon berdasarkan InstanceID (mencegah VFX ganda jika menyentuh 2 grid)
         private readonly Dictionary<int, List<GameObject>> activeTreeLoops = new Dictionary<int, List<GameObject>>();
 
+        // Cache hasil deteksi pohon statis per koordinat grid
+        private readonly Dictionary<Vector2Int, List<DetectedTreeInfo>> cachedTreesOnTile = new Dictionary<Vector2Int, List<DetectedTreeInfo>>();
+
         // Menyimpan daftar pohon yang terbakar pada tiap petak (untuk event Extinguished & BurnedOut)
         private readonly Dictionary<Vector2Int, List<DetectedTreeInfo>> tileBurningTrees = new Dictionary<Vector2Int, List<DetectedTreeInfo>>();
+
+        // Menyimpan ukuran asli BoxCollider tiap petak sebelum di-resize
+        private readonly Dictionary<Transform, Vector3> originalColliderSizes = new Dictionary<Transform, Vector3>();
 
         private GameObject globalEmbersWindInstance;
         private int totalBurningTiles = 0;
@@ -88,11 +101,16 @@ namespace FlameFighter.Fire
             totalBurningTiles++;
             UpdateGlobalWindEmbers(tileCenterWorld);
 
-            List<DetectedTreeInfo> trees = DetectTreesOnTile(tileCenterWorld, tileSize);
+            List<DetectedTreeInfo> trees = DetectTreesOnTile(gridPos, tileCenterWorld, tileSize);
             tileBurningTrees[gridPos] = trees;
 
             if (trees.Count > 0)
             {
+                if (resizeGridColliderToTree && parentTile != null)
+                {
+                    ResizeTileColliderToTrees(parentTile, trees);
+                }
+
                 for (int i = 0; i < trees.Count; i++)
                 {
                     DetectedTreeInfo tree = trees[i];
@@ -106,7 +124,7 @@ namespace FlameFighter.Fire
 
                     SpawnOneShotVFX(vfxFireFlareUp, tree.fireCenterWorldPos, transform, flareUpDuration, baseTreeScale);
 
-                    // VFX_Fire_Flame dikalikan dengan treeFlameScaleMultiplier (2x)
+                    // VFX_Fire_Flame dikalikan dengan treeFlameScaleMultiplier
                     GameObject flame = SpawnLoopVFX(vfxFireFlame, tree.fireCenterWorldPos, transform, baseTreeScale * treeFlameScaleMultiplier);
                     if (flame != null) treeVfxList.Add(flame);
 
@@ -125,21 +143,21 @@ namespace FlameFighter.Fire
                 Vector3 groundCenterPos = tileCenterWorld + Vector3.up * groundFireYOffset;
                 List<GameObject> groundVfxList = new List<GameObject>();
 
-                SpawnOneShotVFX(vfxFireFlareUp, groundCenterPos, parentTile, flareUpDuration);
+                SpawnOneShotVFX(vfxFireFlareUp, groundCenterPos, transform, flareUpDuration);
 
-                GameObject grassFire = SpawnLoopVFX(vfxFireGrassSmall, groundCenterPos, parentTile);
+                GameObject grassFire = SpawnLoopVFX(vfxFireGrassSmall, groundCenterPos, transform);
                 if (grassFire != null) groundVfxList.Add(grassFire);
 
                 if (spawnFlameOnEmptyGround)
                 {
-                    GameObject groundFlame = SpawnLoopVFX(vfxFireFlame, groundCenterPos, parentTile, groundFlameScale);
+                    GameObject groundFlame = SpawnLoopVFX(vfxFireFlame, groundCenterPos, transform, groundFlameScale);
                     if (groundFlame != null) groundVfxList.Add(groundFlame);
                 }
 
-                GameObject embers = SpawnLoopVFX(vfxFireEmbers, groundCenterPos, parentTile);
+                GameObject embers = SpawnLoopVFX(vfxFireEmbers, groundCenterPos, transform);
                 if (embers != null) groundVfxList.Add(embers);
 
-                GameObject smoke = SpawnLoopVFX(vfxAmbientForestSmoke, groundCenterPos, parentTile);
+                GameObject smoke = SpawnLoopVFX(vfxAmbientForestSmoke, groundCenterPos, transform);
                 if (smoke != null) groundVfxList.Add(smoke);
 
                 activeGroundLoops[gridPos] = groundVfxList;
@@ -157,6 +175,11 @@ namespace FlameFighter.Fire
 
             if (tileBurningTrees.TryGetValue(gridPos, out List<DetectedTreeInfo> trees) && trees.Count > 0)
             {
+                if (resizeGridColliderToTree && parentTile != null)
+                {
+                    ResetTileCollider(parentTile);
+                }
+
                 for (int i = 0; i < trees.Count; i++)
                 {
                     DetectedTreeInfo tree = trees[i];
@@ -170,8 +193,8 @@ namespace FlameFighter.Fire
             else
             {
                 Vector3 spawnPos = tileCenterWorld + Vector3.up * groundFireYOffset;
-                SpawnOneShotVFX(vfxFireEmbers, spawnPos, parentTile, residualEmbersDuration);
-                SpawnOneShotVFX(vfxFireSteam, spawnPos, parentTile, 2.5f);
+                SpawnOneShotVFX(vfxFireEmbers, spawnPos, transform, residualEmbersDuration);
+                SpawnOneShotVFX(vfxFireSteam, spawnPos, transform, 2.5f);
             }
         }
 
@@ -186,6 +209,11 @@ namespace FlameFighter.Fire
 
             if (tileBurningTrees.TryGetValue(gridPos, out List<DetectedTreeInfo> trees) && trees.Count > 0)
             {
+                if (resizeGridColliderToTree && parentTile != null)
+                {
+                    ResetTileCollider(parentTile);
+                }
+
                 for (int i = 0; i < trees.Count; i++)
                 {
                     DetectedTreeInfo tree = trees[i];
@@ -204,9 +232,9 @@ namespace FlameFighter.Fire
             else
             {
                 Vector3 spawnPos = tileCenterWorld + Vector3.up * groundFireYOffset;
-                SpawnOneShotVFX(vfxFireEmbers, spawnPos, parentTile, residualEmbersDuration);
+                SpawnOneShotVFX(vfxFireEmbers, spawnPos, transform, residualEmbersDuration);
 
-                GameObject aftermathSmoke = SpawnLoopVFX(vfxAmbientForestSmoke, spawnPos, parentTile);
+                GameObject aftermathSmoke = SpawnLoopVFX(vfxAmbientForestSmoke, spawnPos, transform);
                 if (aftermathSmoke != null)
                 {
                     activeGroundLoops[gridPos] = new List<GameObject> { aftermathSmoke };
@@ -216,8 +244,13 @@ namespace FlameFighter.Fire
 
         #region Physics Tree Detection & Helpers
 
-        private List<DetectedTreeInfo> DetectTreesOnTile(Vector3 tileCenterWorld, float tileSize)
+        private List<DetectedTreeInfo> DetectTreesOnTile(Vector2Int gridPos, Vector3 tileCenterWorld, float tileSize)
         {
+            if (cachedTreesOnTile.TryGetValue(gridPos, out List<DetectedTreeInfo> cachedList))
+            {
+                return cachedList;
+            }
+
             List<DetectedTreeInfo> foundTrees = new List<DetectedTreeInfo>();
             HashSet<int> processedIds = new HashSet<int>();
 
@@ -231,16 +264,17 @@ namespace FlameFighter.Fire
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider col = hits[i];
-                // Ambil root/parent pohon (jika pohon di-parent ke folder kosong di Hierarchy, pakai transform collider atau parent langsungnya)
                 Transform treeTransform = GetTreeRootTransform(col.transform);
                 int id = treeTransform.GetInstanceID();
 
                 if (processedIds.Contains(id)) continue;
                 processedIds.Add(id);
 
+                Bounds fullBounds = GetCombinedTreeBounds(treeTransform, col.bounds);
+
                 float scaleY = treeTransform.lossyScale.y;
                 float targetY = useColliderCenterY
-                    ? col.bounds.center.y
+                    ? fullBounds.center.y
                     : treeTransform.position.y + (baseTreeFireYOffset * scaleY);
 
                 Vector3 firePos = new Vector3(treeTransform.position.x, targetY, treeTransform.position.z);
@@ -249,22 +283,32 @@ namespace FlameFighter.Fire
                 {
                     treeInstanceId = id,
                     fireCenterWorldPos = firePos,
-                    scaleY = scaleY
+                    scaleY = scaleY,
+                    treeWorldBounds = fullBounds
                 });
             }
 
+            cachedTreesOnTile[gridPos] = foundTrees;
             return foundTrees;
         }
 
-        /// <summary>
-        /// Mengambil Transform objek pohon (naik 1 tingkat jika collider berada di child seperti Trunk).
-        /// </summary>
+        private Bounds GetCombinedTreeBounds(Transform treeRoot, Bounds fallbackBounds)
+        {
+            Collider[] allColliders = treeRoot.GetComponentsInChildren<Collider>();
+            if (allColliders.Length == 0) return fallbackBounds;
+
+            Bounds combined = allColliders[0].bounds;
+            for (int i = 1; i < allColliders.Length; i++)
+            {
+                combined.Encapsulate(allColliders[i].bounds);
+            }
+            return combined;
+        }
+
         private Transform GetTreeRootTransform(Transform hitTransform)
         {
-            // Jika collider menempel pada child bernama "Trunk" atau bagian pohon lainnya, ambil parent-nya
             if (hitTransform.parent != null && hitTransform.parent.GetComponent<Terrain>() == null)
             {
-                // Cek apakah parent-nya adalah container folder besar (biasanya skala 1,1,1 di posisi 0,0,0)
                 if (hitTransform.parent.position != Vector3.zero || hitTransform.parent.childCount <= 5)
                 {
                     return hitTransform.parent;
@@ -338,6 +382,38 @@ namespace FlameFighter.Fire
                     Destroy(globalEmbersWindInstance);
                     globalEmbersWindInstance = null;
                 }
+            }
+        }
+
+        private void ResizeTileColliderToTrees(Transform parentTile, List<DetectedTreeInfo> trees)
+        {
+            BoxCollider box = parentTile.GetComponent<BoxCollider>();
+            if (box == null || trees.Count == 0) return;
+
+            if (!originalColliderSizes.ContainsKey(parentTile))
+            {
+                originalColliderSizes[parentTile] = box.size;
+            }
+
+            Bounds combined = trees[0].treeWorldBounds;
+            for (int i = 1; i < trees.Count; i++)
+            {
+                combined.Encapsulate(trees[i].treeWorldBounds);
+            }
+
+            box.center = parentTile.InverseTransformPoint(combined.center);
+            box.size = combined.size * treeColliderPaddingMultiplier;
+        }
+
+        private void ResetTileCollider(Transform parentTile)
+        {
+            BoxCollider box = parentTile.GetComponent<BoxCollider>();
+            if (box == null) return;
+
+            box.center = Vector3.zero;
+            if (originalColliderSizes.TryGetValue(parentTile, out Vector3 origSize))
+            {
+                box.size = origSize;
             }
         }
 

@@ -2908,7 +2908,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 361394266697165501, guid: 5922e784f04ccc50f95ca28aaf66bbd9, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -32.6
+      value: -65.6
       objectReference: {fileID: 0}
     - target: {fileID: 361394266697165501, guid: 5922e784f04ccc50f95ca28aaf66bbd9, type: 3}
       propertyPath: m_LocalPosition.z
@@ -10651,7 +10651,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 672652400313837814, guid: 7abd6cc0c37de9b41d1ee0fefa21b86c, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -17.44
+      value: -50.440002
       objectReference: {fileID: 0}
     - target: {fileID: 672652400313837814, guid: 7abd6cc0c37de9b41d1ee0fefa21b86c, type: 3}
       propertyPath: m_LocalPosition.z
@@ -14605,7 +14605,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 672652400313837814, guid: 7abd6cc0c37de9b41d1ee0fefa21b86c, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -17.44
+      value: -50.440002
       objectReference: {fileID: 0}
     - target: {fileID: 672652400313837814, guid: 7abd6cc0c37de9b41d1ee0fefa21b86c, type: 3}
       propertyPath: m_LocalPosition.z
@@ -22680,7 +22680,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 361394266697165501, guid: 5922e784f04ccc50f95ca28aaf66bbd9, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -32.6
+      value: -65.6
       objectReference: {fileID: 0}
     - target: {fileID: 361394266697165501, guid: 5922e784f04ccc50f95ca28aaf66bbd9, type: 3}
       propertyPath: m_LocalPosition.z
@@ -23499,6 +23499,72 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 558656943605832447, guid: b294f4e21d4573749ad6b98cd35c13e2, type: 3}
   m_PrefabInstance: {fileID: 971919326}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &978340274
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 978340276}
+  - component: {fileID: 978340275}
+  m_Layer: 0
+  m_Name: Fire_GridManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &978340275
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 978340274}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61c3b8cad05e0a34cbecdcb11d71221c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FireGridSpawner
+  targetTerrain: {fileID: 1410040533}
+  gridWidth: 100
+  gridHeight: 100
+  tileSize: 5
+  tileColliderHeight: 0.5
+  fallbackYOffset: 0
+  centerGrid: 1
+  tileLayerName: Tile
+  initialBurnCount: 100
+  checkInterval: 5
+  newFireSpawnCount: 5
+  spreadChancePerTile: 0.5
+  spreadDiagonally: 0
+  maxSpreadNeighborsPerTile: 1
+  maxStressLevel: 500
+  resumeStressThreshold: 400
+  stressIncreasePerBurningTilePerSec: 1.5
+  stressDecreaseOnExtinguish: 10
+  stressDecayPerSecWhenPaused: 4
+  currentStressLevel: 0
+  isSpawnerActive: 1
+  activeBurningCount: 0
+--- !u!4 &978340276
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 978340274}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 80, y: -19, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &980040115
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -24519,6 +24585,71 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 558656943605832447, guid: b294f4e21d4573749ad6b98cd35c13e2, type: 3}
   m_PrefabInstance: {fileID: 1043120052}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1044434419
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1044434421}
+  - component: {fileID: 1044434420}
+  m_Layer: 0
+  m_Name: Fire_VFXManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1044434420
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1044434419}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa7416a868e671442a6a9e871df066ee, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FlameFighter.Fire.FireVFXManager
+  treeLayerMask:
+    serializedVersion: 2
+    m_Bits: 64
+  treeDetectionHeight: 4
+  treeOverlapRadius: 1.2
+  baseTreeFireYOffset: 1.5
+  useColliderCenterY: 0
+  treeFlameScaleMultiplier: 3
+  scaleVfxWithTree: 1
+  groundFireYOffset: 0.02
+  vfxFireFlame: {fileID: 372491096456747074, guid: b379e410e309ec74b5aee2439b982f03, type: 3}
+  vfxFireFlareUp: {fileID: 724698493006902726, guid: 81efcb988e33e2d241feaa47a551937f, type: 3}
+  vfxFireGrassSmall: {fileID: 193657903226296188, guid: 970e9f74eec72e68ec09f31b728e5abb, type: 3}
+  vfxFireEmbers: {fileID: 981290123715411837, guid: 35d15face10fad082f43190412abe5c0, type: 3}
+  vfxAmbientForestSmoke: {fileID: 0}
+  vfxAmbientEmbersWind: {fileID: 211428641747929468, guid: 5922e784f04ccc50f95ca28aaf66bbd9, type: 3}
+  vfxFireSteam: {fileID: 1087978736117357833, guid: 8156070db74c5cd444c8e51813bf0fa3, type: 3}
+  spawnFlameOnEmptyGround: 1
+  groundFlameScale: 0.65
+  flareUpDuration: 2.5
+  residualEmbersDuration: 3.5
+--- !u!4 &1044434421
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1044434419}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 80, y: -19, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1049880605
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -44084,7 +44215,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 672652400313837814, guid: 7abd6cc0c37de9b41d1ee0fefa21b86c, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -17.44
+      value: -50.440002
       objectReference: {fileID: 0}
     - target: {fileID: 672652400313837814, guid: 7abd6cc0c37de9b41d1ee0fefa21b86c, type: 3}
       propertyPath: m_LocalPosition.z
@@ -48878,3 +49009,5 @@ SceneRoots:
   - {fileID: 1917589702}
   - {fileID: 1172430233}
   - {fileID: 827867326}
+  - {fileID: 978340276}
+  - {fileID: 1044434421}

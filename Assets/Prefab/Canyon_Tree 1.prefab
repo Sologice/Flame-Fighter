@@ -12,7 +12,7 @@ GameObject:
   - component: {fileID: 3113764136658236407}
   - component: {fileID: 6681855063747485864}
   - component: {fileID: 636437940469987849}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Canyon_Tree 1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
