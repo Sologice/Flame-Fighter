@@ -53662,6 +53662,8 @@ MonoBehaviour:
   groundFlameScale: 0.65
   flareUpDuration: 2.5
   residualEmbersDuration: 3.5
+  resizeGridColliderToTree: 1
+  treeColliderPaddingMultiplier: 1.1
 --- !u!1 &8117624421084605877
 GameObject:
   m_ObjectHideFlags: 0
@@ -53699,10 +53701,13 @@ MonoBehaviour:
   fallbackYOffset: 0
   centerGrid: 1
   tileLayerName: Tile
+  burnedTileLayerName: TileBurned
+  initialPoolSize: 150
+  reignitionCooldown: 6
   initialBurnCount: 100
   checkInterval: 5
   newFireSpawnCount: 5
-  spreadChancePerTile: 0.5
+  spreadChancePerTile: 1
   spreadDiagonally: 0
   maxSpreadNeighborsPerTile: 1
   maxStressLevel: 500
