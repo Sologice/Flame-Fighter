@@ -4,6 +4,8 @@ using FlameFighter.Fire;
 
 public class FireGridSpawner : MonoBehaviour
 {
+    public static FireGridSpawner Instance { get; private set; }
+
     private struct TileCellData
     {
         public Vector3 worldPosition;
@@ -24,7 +26,7 @@ public class FireGridSpawner : MonoBehaviour
     [SerializeField] private string burnedTileLayerName = "TileBurned";
 
     [Header("Object Pooling Settings")]
-    [Tooltip("Jumlah awal GameObject tile yang disiapkan di pool (sesuaikan dengan initialBurnCount).")]
+    [Tooltip("Jumlah awal GameObject tile yang disiapkan di pool.")]
     [SerializeField] private int initialPoolSize = 150;
     [Tooltip("Durasi basah sebelum petak yang dipadamkan bisa terbakar kembali.")]
     [SerializeField] private float reignitionCooldown = 6f;
@@ -37,33 +39,21 @@ public class FireGridSpawner : MonoBehaviour
     [Tooltip("Peluang setiap petak yang terbakar menyebarkan api ke tetangganya tiap interval (0 - 1).")]
     [Range(0f, 1f)]
     [SerializeField] private float spreadChancePerTile = 0.5f;
-    [Tooltip("Jika true, menyebar ke 8 arah (termasuk diagonal). Jika false, hanya 4 arah (atas, bawah, kiri, kanan).")]
+    [Tooltip("Jika true, menyebar ke 8 arah (termasuk diagonal). Jika false, hanya 4 arah.")]
     [SerializeField] private bool spreadDiagonally = false;
     [Tooltip("Maksimal tetangga baru yang terbakar per sumber api dalam 1x pengecekan.")]
     [SerializeField] private int maxSpreadNeighborsPerTile = 1;
 
-    [Header("L4D2 Stress Director Settings")]
-    [SerializeField] private float maxStressLevel = 100f;
-    [SerializeField] private float resumeStressThreshold = 50f;
-    [SerializeField] private float stressIncreasePerBurningTilePerSec = 1.5f;
-    [SerializeField] private float stressDecreaseOnExtinguish = 10f;
-    [SerializeField] private float stressDecayPerSecWhenPaused = 4f;
-
     [Header("Runtime Status (Read-Only)")]
-    [SerializeField] private float currentStressLevel = 0f;
-    [SerializeField] private bool isSpawnerActive = true;
     [SerializeField] private int activeBurningCount = 0;
 
-    // Grid data murni (tanpa GameObject untuk petak yang tidak terbakar)
     private TileCellData[,] gridData;
 
-    // Object Pool untuk petak yang sedang terbakar
     private readonly Queue<GameObject> tilePool = new Queue<GameObject>();
     private readonly Dictionary<Flammable, Vector2Int> flammableToCoord = new Dictionary<Flammable, Vector2Int>();
     private readonly Dictionary<GameObject, Flammable> objectToFlammable = new Dictionary<GameObject, Flammable>();
     private readonly Dictionary<GameObject, BoxCollider> objectToCollider = new Dictionary<GameObject, BoxCollider>();
 
-    // Struktur data O(1) untuk tracking state tanpa scan 100x100
     private readonly HashSet<Vector2Int> activeBurningCoords = new HashSet<Vector2Int>();
     private readonly List<Vector2Int> coolingDownCoords = new List<Vector2Int>();
     private readonly List<Vector2Int> validIgnitableCoords = new List<Vector2Int>();
@@ -75,6 +65,7 @@ public class FireGridSpawner : MonoBehaviour
     private int cachedBurnedTileLayer = -1;
     private Vector3 defaultTileColliderSize;
     private int totalCreatedPoolObjects = 0;
+    private bool hasStartedGameplayFires = false;
 
     private static readonly Vector2Int[] CardinalDirections =
     {
@@ -96,10 +87,17 @@ public class FireGridSpawner : MonoBehaviour
         new Vector2Int(-1, -1)
     };
 
-    public float CurrentStressLevel => currentStressLevel;
-    public float MaxStressLevel => maxStressLevel;
-    public bool IsSpawnerActive => isSpawnerActive;
     public int ActiveBurningCount => activeBurningCoords.Count;
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+    }
 
     private void Start()
     {
@@ -110,15 +108,31 @@ public class FireGridSpawner : MonoBehaviour
 
         InitializeGridData();
         PrewarmPool(Mathf.Max(initialPoolSize, initialBurnCount));
+
+        // Jika MainMenuManager tidak ada di scene (misal saat testing langsung), langsung jalankan api
+        if (MainMenuManager.Instance == null || MainMenuManager.Instance.PlayMode)
+        {
+            StartSpawningGameplayFires();
+        }
+    }
+
+    public void StartSpawningGameplayFires()
+    {
+        if (hasStartedGameplayFires) return;
+        hasStartedGameplayFires = true;
         SpawnInitialFires();
     }
 
     private void Update()
     {
-        UpdateCooldowns();
-        UpdateStressDirector();
+        // Jangan jalankan spawner jika masih di Main Menu (PlayMode == false)
+        if (MainMenuManager.Instance != null && !MainMenuManager.Instance.PlayMode)
+            return;
 
-        if (!isSpawnerActive) return;
+        UpdateCooldowns();
+
+        bool canRunSpawner = WinLoseManager.Instance == null || WinLoseManager.Instance.IsSpawnerAllowedToRun;
+        if (!canRunSpawner) return;
 
         intervalTimer += Time.deltaTime;
         if (intervalTimer >= checkInterval)
@@ -132,7 +146,6 @@ public class FireGridSpawner : MonoBehaviour
 
     public void InitializeGridData()
     {
-        // Kembalikan semua tile aktif jika grid di-generate ulang
         if (gridData != null)
         {
             tickSnapshotBuffer.Clear();
@@ -221,7 +234,6 @@ public class FireGridSpawner : MonoBehaviour
         Flammable flammable = obj.AddComponent<Flammable>();
         flammable.Initialize(BurnState.Unlit);
 
-        // Subscribe event sekali saja seumur hidup object pool (Zero GC allocation)
         flammable.OnExtinguished += HandlePooledTileExtinguished;
         flammable.OnBurnedOut += HandlePooledTileBurnedOut;
 
@@ -279,7 +291,7 @@ public class FireGridSpawner : MonoBehaviour
 
     #endregion
 
-    #region O(1) Cooldown & Stress Director
+    #region O(1) Cooldowns
 
     private void UpdateCooldowns()
     {
@@ -296,44 +308,11 @@ public class FireGridSpawner : MonoBehaviour
                 gridData[coord.x, coord.y].cooldownRemaining = 0f;
                 gridData[coord.x, coord.y].state = BurnState.Unlit;
 
-                // Swap-back remove dari coolingDownCoords
                 int lastIdx = coolingDownCoords.Count - 1;
                 coolingDownCoords[i] = coolingDownCoords[lastIdx];
                 coolingDownCoords.RemoveAt(lastIdx);
 
-                // Petak kembali valid untuk dibakar
                 AddValidCoord(coord);
-            }
-        }
-    }
-
-    private void UpdateStressDirector()
-    {
-        activeBurningCount = activeBurningCoords.Count;
-
-        if (isSpawnerActive)
-        {
-            if (activeBurningCount > 0)
-            {
-                currentStressLevel += activeBurningCount * stressIncreasePerBurningTilePerSec * Time.deltaTime;
-                currentStressLevel = Mathf.Clamp(currentStressLevel, 0f, maxStressLevel);
-            }
-
-            if (currentStressLevel >= maxStressLevel)
-            {
-                isSpawnerActive = false;
-                intervalTimer = 0f;
-            }
-        }
-        else
-        {
-            currentStressLevel -= stressDecayPerSecWhenPaused * Time.deltaTime;
-            currentStressLevel = Mathf.Clamp(currentStressLevel, 0f, maxStressLevel);
-
-            if (currentStressLevel <= resumeStressThreshold)
-            {
-                isSpawnerActive = true;
-                intervalTimer = 0f;
             }
         }
     }
@@ -354,7 +333,6 @@ public class FireGridSpawner : MonoBehaviour
             SpreadFireFromActiveTiles();
         }
 
-        // Syarat utama memunculkan api baru: tidak ada api yang menyala di grid manapun saat itu
         if (activeBurningCoords.Count == 0)
         {
             SpawnRandomNewFires(newFireSpawnCount);
@@ -363,7 +341,6 @@ public class FireGridSpawner : MonoBehaviour
 
     private void SpreadFireFromActiveTiles()
     {
-        // Salin ke buffer agar api yang baru menyebar tidak ikut menyebar di tick yang sama
         tickSnapshotBuffer.Clear();
         foreach (Vector2Int coord in activeBurningCoords)
         {
@@ -381,7 +358,6 @@ public class FireGridSpawner : MonoBehaviour
             if (Random.value > spreadChancePerTile)
                 continue;
 
-            // Pilih acak hingga maxSpreadNeighborsPerTile tanpa alokasi List baru
             int validFound = 0;
             Vector2Int chosenNeighbor = Vector2Int.zero;
 
@@ -393,7 +369,6 @@ public class FireGridSpawner : MonoBehaviour
                 if (IsTileValidToIgnite(nx, ny))
                 {
                     validFound++;
-                    // Reservoir sampling agar pemilihan tetangga merata tanpa alokasi memori
                     if (Random.Range(0, validFound) == 0)
                     {
                         chosenNeighbor = new Vector2Int(nx, ny);
@@ -405,7 +380,6 @@ public class FireGridSpawner : MonoBehaviour
             {
                 IgniteTile(chosenNeighbor.x, chosenNeighbor.y);
 
-                // Jika maxSpreadNeighborsPerTile > 1, lakukan iterasi tambahan jika diperlukan
                 if (maxSpreadNeighborsPerTile > 1)
                 {
                     int extraSpreads = 1;
@@ -446,7 +420,6 @@ public class FireGridSpawner : MonoBehaviour
         Vector2Int coord = new Vector2Int(x, y);
         Vector3 tileWorldPos = gridData[x, y].worldPosition;
 
-        // Ambil tile object dari pool
         GameObject tileObj = GetTileFromPool(coord, tileWorldPos);
         Flammable flammable = objectToFlammable[tileObj];
 
@@ -458,7 +431,6 @@ public class FireGridSpawner : MonoBehaviour
         activeBurningCoords.Add(coord);
         activeBurningCount = activeBurningCoords.Count;
 
-        // Reset status Flammable ke Unlit lalu nyalakan
         flammable.Initialize(BurnState.Unlit);
         flammable.Ignite();
 
@@ -484,12 +456,17 @@ public class FireGridSpawner : MonoBehaviour
 
         activeBurningCoords.Remove(coord);
         activeBurningCount = activeBurningCoords.Count;
-        currentStressLevel = Mathf.Max(0f, currentStressLevel - stressDecreaseOnExtinguish);
 
         gridData[coord.x, coord.y].state = BurnState.Extinguished;
         gridData[coord.x, coord.y].cooldownRemaining = reignitionCooldown;
         gridData[coord.x, coord.y].activeTileObject = null;
         coolingDownCoords.Add(coord);
+
+        // Laporkan ke WinLoseManager untuk tambah 5 poin, kurangi stress, & cek Win
+        if (WinLoseManager.Instance != null)
+        {
+            WinLoseManager.Instance.RegisterFireExtinguished();
+        }
 
         if (FireVFXManager.Instance != null)
         {
@@ -510,13 +487,17 @@ public class FireGridSpawner : MonoBehaviour
         activeBurningCoords.Remove(coord);
         activeBurningCount = activeBurningCoords.Count;
 
-        // Permanen BurnedOut: tidak dimasukkan kembali ke validIgnitableCoords
         gridData[coord.x, coord.y].state = BurnState.BurnedOut;
         gridData[coord.x, coord.y].activeTileObject = null;
 
         if (FireVFXManager.Instance != null)
         {
             FireVFXManager.Instance.PlayBurnedOutVFX(coord, tileWorldPos, tileObj != null ? tileObj.transform : null);
+        }
+
+        if (BurnedOutManager.Instance != null)
+        {
+            BurnedOutManager.Instance.ApplyBurnedOutState(tileWorldPos, tileSize);
         }
 
         ReturnTileToPool(tileObj);
