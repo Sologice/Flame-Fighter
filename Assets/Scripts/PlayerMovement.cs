@@ -7,11 +7,12 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private Camera camPlayer;
 
     [Header("Movement Settings")]
-    [SerializeField] private float moveSpeed = 50f;
+    [SerializeField] bool isMoving = false;
     [SerializeField] private Vector2 moveInput;
-    [SerializeField] private Vector3 rot;
-    [SerializeField] private float rotXMin = -45;
-    [SerializeField] private float rotXMax = 15;
+    [SerializeField] private Vector2 moveSpeed = new(50f, 50f);
+    [SerializeField] private Vector2 aimSpeed = new(20f, 50f);
+    [SerializeField] private Vector3 aimInput;
+    [SerializeField] private Vector2 aimXMinMax = new(-45f, 15f);
 
     [Header("Spraying Settings")]
     [SerializeField] private bool isSPraying = true;
@@ -47,11 +48,20 @@ public class PlayerMovement : MonoBehaviour
 
     private void MovePlayer()
     {
-        moveInput = moveSpeed * Time.fixedDeltaTime * InputManager.Instance.MoveInput;
+        moveInput = Time.fixedDeltaTime * InputManager.Instance.MoveInput;
+        
+        if (isMoving) 
+        {
+            moveInput *= moveSpeed;
+        }
+        else
+        {
+            moveInput *= aimSpeed;
 
-        rot.x = Mathf.Clamp(rot.x - moveInput.y, rotXMin, rotXMax);
-        rot.y += moveInput.x;
-        transform.localRotation = Quaternion.Euler(rot);
+            aimInput.x = Mathf.Clamp(aimInput.x - moveInput.x, aimXMinMax.x, aimXMinMax.y);
+            aimInput.y -= moveInput.y;
+            transform.localRotation = Quaternion.Euler(aimInput);
+        }
 
         // Debug.Log($"Moving by {(moveInput, 0f)}");
     }

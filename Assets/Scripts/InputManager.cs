@@ -27,10 +27,10 @@ public class InputManager : MonoBehaviour
     private PlayerInputs PIA;
     private SerialReceive serial;
 
-    [Header("NodeMCU & Move Inputs")]
+    [Header("Move Inputs")]
     public bool UseFixedInputs;
-    public Vector2 MoveInput;
     public Vector3 RawInput;
+    public Vector2 MoveInput;
 
     public event Action OnMove, OffMove, OnConfirm, OnChange;
     private Action<InputAction.CallbackContext> onMove, offMove, onConfirm, onChange;
@@ -85,7 +85,7 @@ public class InputManager : MonoBehaviour
 
     private void Update()
     {
-        RawInput = serial.gForceAcceleration;
+        RawInput = serial.cleanAccel;
         HandleNodeInput(RawInput.x, RawInput.y, RawInput.z);
     }
 
@@ -93,7 +93,7 @@ public class InputManager : MonoBehaviour
     {
         if (!UseFixedInputs)
         {
-            MoveInput = new Vector2(-y, -x);
+            MoveInput = new Vector2(x, y);
             return;
         }
 

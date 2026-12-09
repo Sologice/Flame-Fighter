@@ -5,18 +5,18 @@ using UnityEngine;
 public class SerialReceive : MonoBehaviour
 {
     [Header("Serial Settings")]
-    public string portName = "COM5";
+    public string portName = "COM4";
     public int baudRate = 115200;
 
-    [Header("Live Sensor Data")]
-    public Vector3 rawAcceleration;   // Raw integer counts (~ -256 to +256 at 1g)
-    public Vector3 gForceAcceleration; // Converted to g-forces (-2g to +2g)
+    [Header("Sensor Data")]
+    public Vector3 rawAccel;    // Raw integer (~ -256 to +256 at 1g)
+    public Vector3 cleanAccel;  // Converted to gravity (~ -9.81 to 9.81 at 1g)
 
     private SerialPort serialPort;
 
     void Start()
     {
-        serialPort = new SerialPort(portName, baudRate){ReadTimeout = 20};
+        serialPort = new SerialPort(portName, baudRate){ReadTimeout = 50};
 
         try
         {
@@ -43,8 +43,8 @@ public class SerialReceive : MonoBehaviour
                     float y = float.Parse(values[1]);
                     float z = float.Parse(values[2]);
 
-                    rawAcceleration = new Vector3(x, y, z);
-                    gForceAcceleration = rawAcceleration / 256f;
+                    rawAccel = new Vector3(x, y, z);
+                    cleanAccel = rawAccel / 256f;
                 }
             }
             catch (TimeoutException) { }

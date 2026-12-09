@@ -34,5 +34,5 @@ void loop()
   Serial.print(",");
   Serial.println(rawZ);
 
-  delay(20);
+  delay(50);
 }
