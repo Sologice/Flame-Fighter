@@ -4,36 +4,20 @@ using UnityEngine.InputSystem;
 
 namespace FlameFighter.Input
 {
-    [RequireComponent(typeof(SerialReceive))]
     public class InputManager : MonoBehaviour
     {
-        public static InputManager Instance;
-        // private static InputManager outstance;
-        // public static InputManager Instance
-        // {
-        //     get
-        //     {
-        //         if (outstance == null)
-        //         {
-        //             outstance = FindFirstObjectByType<InputManager>();
-        //             if (outstance == null)
-        //             {
-        //                 var go = new GameObject("InputManager");
-        //                 outstance = go.AddComponent<InputManager>();
-        //             }
-        //         }
-        //         return outstance;
-        //     }
-        //     private set => outstance = value;
-        // }
-
+        public static InputManager Instance { get; private set;}
         private PlayerInputs PIA;
-        private SerialReceive serial;
+        private SerialReceive receiver;
 
-        [Header("Move Inputs")]
-        public bool UseFixedInputs;
-        public Vector3 RawInput;
+        [Header("Serial Settings")]
+        [SerializeField] private string portName = "COM4";
+        [SerializeField] private int baudRate = 115200;
+
+        [Header("UNO & Move Inputs")]
         public Vector2 MoveInput;
+        public float MoveSpeed = 2f;
+        public bool UseFixedInputs;
 
         public event Action OnMove, OffMove, OnConfirm, OnChange;
         private Action<InputAction.CallbackContext> onMove, offMove, onConfirm, onChange;
@@ -49,6 +33,7 @@ namespace FlameFighter.Input
             DontDestroyOnLoad(this);
 
             Application.targetFrameRate = 60;
+            receiver = new();
             PIA = new();
         }
 
@@ -64,6 +49,7 @@ namespace FlameFighter.Input
                 { OnChange?.Invoke(); };
 
             PIA.Player.Enable();
+            receiver.OpenPort(portName, baudRate);
         }
 
         private void OnDisable()
@@ -74,6 +60,7 @@ namespace FlameFighter.Input
             PIA.Player.Change.performed     -= onChange;
 
             PIA.Player.Disable();
+            receiver.ClosePort();
         }
 
         private void OnDestroy()
@@ -81,24 +68,29 @@ namespace FlameFighter.Input
             PIA.Dispose();
         }
         
-        private void Start()
-        {
-            if (!serial) serial = GetComponent<SerialReceive>();
-        }
-
         private void Update()
         {
-            if (!serial.isConnected) return;
+            receiver.ReadPort();
 
-            RawInput = serial.cleanAccel;
-            HandleNodeInput(RawInput.x, RawInput.y, RawInput.z);
+            if (!receiver.isNewData) return;
+
+            string[] raw = receiver.newData;
+            receiver.isNewData = false;
+
+            if (raw == null || raw.Length != 3) return;
+
+            float x = float.Parse(raw[0]);
+            float y = float.Parse(raw[1]);
+            float z = float.Parse(raw[2]);
+
+            HandleUNOInput(x, y, z);
         }
 
-        private void HandleNodeInput(float x, float y, float z)
+        private void HandleUNOInput(float x, float y, float z)
         {
             if (!UseFixedInputs)
             {
-                MoveInput = new Vector2(-y, x);
+                MoveInput = new Vector2(y, -x) / 256f * MoveSpeed;
                 return;
             }
 

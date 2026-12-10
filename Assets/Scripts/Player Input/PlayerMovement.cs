@@ -12,10 +12,10 @@ namespace FlameFighter.Player
         [Header("Movement Settings")]
         [SerializeField] bool isMoving = false;
         [SerializeField] private Vector2 moveInput;
-        [SerializeField] private Vector2 moveSpeed = new(50f, 50f);
-        [SerializeField] private Vector2 aimSpeed = new(50f, 20f);
-        [SerializeField] private Vector3 aimInput;
+        [SerializeField] private Vector2 moveSpeed = new(40f, 40f);
+        [SerializeField] private Vector2 aimSpeed = new(40f, 40f);
         [SerializeField] private Vector2 aimXMinMax = new(-45f, 15f);
+        [SerializeField] private Vector3 aimInput;
 
         [Header("Spraying Settings")]
         [SerializeField] private bool isSPraying = true;

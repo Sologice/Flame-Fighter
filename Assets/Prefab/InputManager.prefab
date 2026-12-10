@@ -9,7 +9,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4021875476605973292}
-  - component: {fileID: 160802056952462013}
   - component: {fileID: 6358271515856223033}
   m_Layer: 0
   m_Name: InputManager
@@ -33,22 +32,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &160802056952462013
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6788809538275587481}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1f3ba8123d54c57468c9751822f161ff, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SerialReceive
-  portName: COM4
-  baudRate: 115200
-  rawAccel: {x: 0, y: 0, z: 0}
-  cleanAccel: {x: 0, y: 0, z: 0}
 --- !u!114 &6358271515856223033
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -61,7 +44,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 662186ff1f8db2a439c7ecbf202c20a9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InputManager
+  portName: COM4
+  baudRate: 115200
   UseFixedInputs: 0
-  MoveSpeed: 0.5
-  MoveInput: {x: 0, y: 0}
-  RawInput: {x: 0, y: 0, z: 0}
+  UNOSpeed: 2

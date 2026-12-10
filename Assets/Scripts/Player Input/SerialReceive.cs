@@ -4,53 +4,36 @@ using UnityEngine;
 
 namespace FlameFighter.Input
 {
-    public class SerialReceive : MonoBehaviour
+    public class SerialReceive
     {
-        [Header("Serial Settings")]
-        public string portName = "COM4";
-        public int baudRate = 115200;
-
         [Header("Sensor Data")]
-        public bool isConnected;
-        public Vector3 rawAccel;    // Raw integer (~ -256 to +256 at 1g)
-        public Vector3 cleanAccel;  // Converted to gravity (~ -9.81 to 9.81 at 1g)
+        public string[] newData = null;
+        public bool isNewData = false;
 
-        private SerialPort serialPort;
+        private SerialPort port;
 
-        void Start()
+        public void OpenPort(string portName, int baudRate)
         {
-            serialPort = new SerialPort(portName, baudRate){ReadTimeout = 50};
+            port = new SerialPort(portName, baudRate){ReadTimeout = 50};
 
             try
             {
-                serialPort.Open();
-                isConnected = true;
+                port.Open();
             }
             catch (Exception e)
             {
                 Debug.LogError("Could not open serial port: " + e.Message);
-                isConnected = false;
             }
         }
 
-        void Update()
+        public void ReadPort()
         {
-            if (serialPort != null && serialPort.IsOpen)
+            if (port != null && port.IsOpen)
             {
                 try
                 {
-                    string data = serialPort.ReadLine();
-                    string[] values = data.Split(',');
-
-                    if (values.Length == 3)
-                    {
-                        float x = float.Parse(values[0]);
-                        float y = float.Parse(values[1]);
-                        float z = float.Parse(values[2]);
-
-                        rawAccel = new Vector3(x, y, z);
-                        cleanAccel = rawAccel / 256f;
-                    }
+                    newData = port.ReadLine().Split(',');
+                    isNewData = true;
                 }
                 catch (TimeoutException) { }
                 catch (Exception e)
@@ -60,12 +43,11 @@ namespace FlameFighter.Input
             }
         }
 
-        void OnApplicationQuit()
+        public void ClosePort()
         {
-            if (serialPort != null && serialPort.IsOpen)
+            if (port != null && port.IsOpen)
             {
-                serialPort.Close();
-                isConnected = false;
+                port.Close();
             }
         }
     }
