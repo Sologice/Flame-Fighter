@@ -4,6 +4,12 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/firuls coba coba.unity
+    guid: a0050423917a8394ab5ed61dc705fd50
+  - enabled: 1
+    path: Assets/Scenes/NarrowHans.unity
+    guid: e362433771bb63748a8fed870cf06b50
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0
