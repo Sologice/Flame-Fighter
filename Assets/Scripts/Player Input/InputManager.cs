@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 
 namespace FlameFighter.Input
 {
+    [DefaultExecutionOrder(-100)]
     public class InputManager : MonoBehaviour
     {
         public static InputManager Instance { get; private set;}
