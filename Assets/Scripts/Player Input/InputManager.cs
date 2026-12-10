@@ -91,7 +91,7 @@ namespace FlameFighter.Input
         {
             if (!UseFixedInputs)
             {
-                MoveInput = new Vector2(y, -x) / 256f * MoveSpeed;
+                MoveInput = new Vector2(y, x) / 256f * MoveSpeed;
                 return;
             }
 
