@@ -8,44 +8,47 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 
-public class UDPReceive
+namespace FlameFighter.Input
 {
-    Thread receiveThread;
-    UdpClient client;
-    public byte[] lastReceivedBytes = null;
-    public bool newDataReceived = false;
-
-    public void OpenPorts()
+    public class UDPReceive
     {
-        client = new UdpClient(25666);
-        receiveThread = new Thread(new ThreadStart(ReceiveData)) { IsBackground = true };
-        receiveThread.Start();
-        Debug.Log("Opening UDP Bytes Receiver");
-    }
+        Thread receiveThread;
+        UdpClient client;
+        public byte[] lastReceivedBytes = null;
+        public bool newDataReceived = false;
 
-    private void ReceiveData()
-    {
-        while (true)
+        public void OpenPorts()
         {
-            try
-            {
-                IPEndPoint anyIP = new(IPAddress.Any, 0);
-                byte[] data = client.Receive(ref anyIP);
+            client = new UdpClient(25666);
+            receiveThread = new Thread(new ThreadStart(ReceiveData)) { IsBackground = true };
+            receiveThread.Start();
+            Debug.Log("Opening UDP Bytes Receiver");
+        }
 
-                lastReceivedBytes = data;
-                newDataReceived = true;
-            }
-            catch (Exception err)
+        private void ReceiveData()
+        {
+            while (true)
             {
-                Debug.Log(err.ToString());
+                try
+                {
+                    IPEndPoint anyIP = new(IPAddress.Any, 0);
+                    byte[] data = client.Receive(ref anyIP);
+
+                    lastReceivedBytes = data;
+                    newDataReceived = true;
+                }
+                catch (Exception err)
+                {
+                    Debug.Log(err.ToString());
+                }
             }
         }
-    }
 
-    public void ClosePorts()
-    {
-        Debug.Log("Closing UDP Bytes Receiver");
-        receiveThread?.Abort();
-        client.Close();
+        public void ClosePorts()
+        {
+            Debug.Log("Closing UDP Bytes Receiver");
+            receiveThread?.Abort();
+            client.Close();
+        }
     }
 }
