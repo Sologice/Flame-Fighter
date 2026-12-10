@@ -17806,6 +17806,8 @@ MonoBehaviour:
   maxStressLevel: 2200
   pauseStressThreshold: 1700
   spawnerPauseDelay: 5
+  returnToMainMenuDelay: 1.5
+  reloadSceneOnLose: 1
   stressIncreasePerBurningTilePerSec: 0.15
   stressDecreaseOnExtinguish: 15
   globalVolume: {fileID: 140870743}
