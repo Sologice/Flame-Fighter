@@ -13,7 +13,7 @@ namespace FlameFighter.Player
         [SerializeField] bool isMoving = false;
         [SerializeField] private Vector2 moveInput;
         [SerializeField] private Vector2 moveSpeed = new(50f, 50f);
-        [SerializeField] private Vector2 aimSpeed = new(20f, 50f);
+        [SerializeField] private Vector2 aimSpeed = new(50f, 20f);
         [SerializeField] private Vector3 aimInput;
         [SerializeField] private Vector2 aimXMinMax = new(-45f, 15f);
 
@@ -61,8 +61,8 @@ namespace FlameFighter.Player
             {
                 moveInput *= aimSpeed;
 
-                aimInput.x = Mathf.Clamp(aimInput.x - moveInput.x, aimXMinMax.x, aimXMinMax.y);
-                aimInput.y -= moveInput.y;
+                aimInput.x = Mathf.Clamp(aimInput.x - moveInput.y, aimXMinMax.x, aimXMinMax.y);
+                aimInput.y += moveInput.x;
                 transform.localRotation = Quaternion.Euler(aimInput);
             }
 

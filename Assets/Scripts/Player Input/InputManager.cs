@@ -7,24 +7,25 @@ namespace FlameFighter.Input
     [RequireComponent(typeof(SerialReceive))]
     public class InputManager : MonoBehaviour
     {
-        private static InputManager outstance;
-        public static InputManager Instance
-        {
-            get
-            {
-                if (outstance == null)
-                {
-                    outstance = FindFirstObjectByType<InputManager>();
-                    if (outstance == null)
-                    {
-                        var go = new GameObject("InputManager");
-                        outstance = go.AddComponent<InputManager>();
-                    }
-                }
-                return outstance;
-            }
-            private set => outstance = value;
-        }
+        public static InputManager Instance;
+        // private static InputManager outstance;
+        // public static InputManager Instance
+        // {
+        //     get
+        //     {
+        //         if (outstance == null)
+        //         {
+        //             outstance = FindFirstObjectByType<InputManager>();
+        //             if (outstance == null)
+        //             {
+        //                 var go = new GameObject("InputManager");
+        //                 outstance = go.AddComponent<InputManager>();
+        //             }
+        //         }
+        //         return outstance;
+        //     }
+        //     private set => outstance = value;
+        // }
 
         private PlayerInputs PIA;
         private SerialReceive serial;
@@ -97,7 +98,7 @@ namespace FlameFighter.Input
         {
             if (!UseFixedInputs)
             {
-                MoveInput = new Vector2(x, y);
+                MoveInput = new Vector2(-y, x);
                 return;
             }
 
