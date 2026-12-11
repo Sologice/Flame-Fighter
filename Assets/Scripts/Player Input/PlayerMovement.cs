@@ -11,12 +11,10 @@ namespace FlameFighter.Player
         [SerializeField] private Terrain targetTerrain;
 
         [Header("Movement Settings")]
-        [SerializeField] bool isMoving = false;
+        [SerializeField] private bool isMoving = false;
+        [SerializeField] private bool preserveInitialHeightOffset = true;
         [SerializeField] private Vector2 moveInput;
         [SerializeField] private Vector2 moveSpeed = new(40f, 40f);
-        [SerializeField] private float walkSpeed = 5f;
-        [SerializeField] private float terrainHeightOffset = 0f;
-        [SerializeField] private bool preserveInitialHeightOffset = true;
         [SerializeField] private Vector2 aimSpeed = new(40f, 40f);
         [SerializeField] private Vector2 aimXMinMax = new(-45f, 15f);
         [SerializeField] private Vector3 aimInput;
@@ -42,11 +40,11 @@ namespace FlameFighter.Player
             if (preserveInitialHeightOffset && targetTerrain != null)
             {
                 float startGroundY = targetTerrain.SampleHeight(transform.position) + targetTerrain.transform.position.y;
-                resolvedHeightOffset = Mathf.Max(0f, transform.position.y - startGroundY) + terrainHeightOffset;
+                resolvedHeightOffset = Mathf.Max(0f, transform.position.y - startGroundY);
             }
             else
             {
-                resolvedHeightOffset = terrainHeightOffset;
+                resolvedHeightOffset = 0;
             }
         }
 
@@ -54,7 +52,6 @@ namespace FlameFighter.Player
         {
             if (InputManager.Instance == null) return;
             MovePlayer();
-            WalkPlayer();
             AnimPlayer();
         }
 
@@ -82,6 +79,35 @@ namespace FlameFighter.Player
             if (isMoving) 
             {
                 moveInput *= moveSpeed;
+
+                Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+                Vector3 horizontalDelta = moveInput.y * Time.fixedDeltaTime * forward;
+
+                if (characterController != null && characterController.enabled)
+                {
+                    if (characterController.isGrounded && verticalVelocity < 0f)
+                        verticalVelocity = -2f;
+                    else
+                        verticalVelocity += Physics.gravity.y * Time.fixedDeltaTime;
+
+                    Vector3 move = horizontalDelta + Vector3.up * (verticalVelocity * Time.fixedDeltaTime);
+                    characterController.Move(move);
+                    return;
+                }
+
+                if (moveInput.sqrMagnitude <= 0.0001f) return;
+
+                Vector3 nextPos = transform.position + horizontalDelta;
+                if (targetTerrain == null)
+                    targetTerrain = Terrain.activeTerrain;
+
+                if (targetTerrain != null)
+                {
+                    float groundY = targetTerrain.SampleHeight(nextPos) + targetTerrain.transform.position.y;
+                    nextPos.y = groundY + resolvedHeightOffset;
+                }
+
+                transform.position = nextPos;
             }
             else
             {
@@ -93,42 +119,6 @@ namespace FlameFighter.Player
             }
 
             // Debug.Log($"Moving by {(moveInput, 0f)}");
-        }
-
-        private void WalkPlayer()
-        {
-            Vector2 walk = InputManager.Instance.WalkInput;
-
-            Transform basis = camPlayer != null ? camPlayer.transform : transform;
-            Vector3 forward = Vector3.ProjectOnPlane(basis.forward, Vector3.up).normalized;
-            Vector3 right = Vector3.ProjectOnPlane(basis.right, Vector3.up).normalized;
-            Vector3 horizontalDelta = (forward * walk.y + right * walk.x) * (walkSpeed * Time.fixedDeltaTime);
-
-            if (characterController != null && characterController.enabled)
-            {
-                if (characterController.isGrounded && verticalVelocity < 0f)
-                    verticalVelocity = -2f;
-                else
-                    verticalVelocity += Physics.gravity.y * Time.fixedDeltaTime;
-
-                Vector3 move = horizontalDelta + Vector3.up * (verticalVelocity * Time.fixedDeltaTime);
-                characterController.Move(move);
-                return;
-            }
-
-            if (walk.sqrMagnitude <= 0.0001f) return;
-
-            Vector3 nextPos = transform.position + horizontalDelta;
-            if (targetTerrain == null)
-                targetTerrain = Terrain.activeTerrain;
-
-            if (targetTerrain != null)
-            {
-                float groundY = targetTerrain.SampleHeight(nextPos) + targetTerrain.transform.position.y;
-                nextPos.y = groundY + resolvedHeightOffset;
-            }
-
-            transform.position = nextPos;
         }
 
         private void AnimPlayer()
