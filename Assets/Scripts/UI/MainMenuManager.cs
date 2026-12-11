@@ -20,6 +20,7 @@ namespace FlameFighter.Fire
         [SerializeField] private bool playMode = false;
 
         public event Action<bool> OnPlayModeChanged;
+        public static bool SkipMainMenuOnNextLoad = false;
 
         /// <summary>
         /// false = di Main Menu (gameplay pause), true = di Gameplay (Main Menu mati).
@@ -38,8 +39,15 @@ namespace FlameFighter.Fire
 
         private void Start()
         {
-            // Saat game pertama kali dibuka, otomatis masuk ke mode Main Menu (PlayMode = false)
-            SetPlayMode(false);
+            if (SkipMainMenuOnNextLoad)
+            {
+                SkipMainMenuOnNextLoad = false;
+                SetPlayMode(true);
+            }
+            else
+            {
+                SetPlayMode(false);
+            }
         }
 
         /// <summary>

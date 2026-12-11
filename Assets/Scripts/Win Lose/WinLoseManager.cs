@@ -1,5 +1,5 @@
 using System;
-using System.Collections;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -24,10 +24,6 @@ namespace FlameFighter.Fire
         [SerializeField] private float pauseStressThreshold = 1700f;
         [Tooltip("Durasi jeda spawner (dalam detik) setelah menyentuh Pause Stress Threshold.")]
         [SerializeField] private float spawnerPauseDelay = 5f;
-        [Tooltip("Jeda waktu (detik) sebelum otomatis kembali ke Main Menu saat kalah.")]
-        [SerializeField] private float returnToMainMenuDelay = 1.5f;
-        [Tooltip("Jika true, scene di-reload agar hutan, terrain, dan poin ter-reset bersih saat kembali ke Main Menu.")]
-        [SerializeField] private bool reloadSceneOnLose = true;
 
         [Header("Stress Rate Settings")]
         [Tooltip("Penambahan stress per detik untuk setiap 1 titik api yang sedang menyala.")]
@@ -43,6 +39,18 @@ namespace FlameFighter.Fire
         [SerializeField] private float maxVignetteIntensity = 0.38f;
         [Tooltip("Kecepatan transisi halus perubahan Vignette.")]
         [SerializeField] private float vignetteSmoothSpeed = 5f;
+
+        [Header("Win / Lose UI References")]
+        [Tooltip("Panel utama yang muncul saat game berakhir (Win maupun Lose).")]
+        [SerializeField] private GameObject winLosePanel;
+        [Tooltip("Child Image di bawah WinLosePanel yang aktif hanya saat Win.")]
+        [SerializeField] private GameObject winImage;
+        [Tooltip("Child Image di bawah WinLosePanel yang aktif hanya saat Lose.")]
+        [SerializeField] private GameObject loseImage;
+        [Tooltip("Child TextMeshPro di bawah WinLosePanel untuk menampilkan total skor akhir.")]
+        [SerializeField] private TextMeshProUGUI finalScoreText;
+        [Tooltip("Awalan teks skor akhir (misal: 'Total Score: ').")]
+        [SerializeField] private string finalScorePrefix = "Total Score: ";
 
         [Header("Runtime Status (Read-Only)")]
         [SerializeField] private int currentPoints = 0;
@@ -80,6 +88,11 @@ namespace FlameFighter.Fire
 
         private void Start()
         {
+            // Pastikan panel Win/Lose tertutup saat awal ronde
+            if (winLosePanel != null) winLosePanel.SetActive(false);
+            if (winImage != null) winImage.SetActive(false);
+            if (loseImage != null) loseImage.SetActive(false);
+
             InitializeVignette();
             OnPointsChanged?.Invoke(currentPoints, targetWinPoints);
             OnStressChanged?.Invoke(currentStressLevel, maxStressLevel);
@@ -188,7 +201,7 @@ namespace FlameFighter.Fire
             isVictory = true;
             isSpawnerAllowedToRun = false;
 
-            Debug.Log("[WinLoseManager] VICTORY! Target 100 Poin tercapai.");
+            ShowWinLoseScreen(true);
             OnGameWon?.Invoke();
         }
 
@@ -199,29 +212,56 @@ namespace FlameFighter.Fire
             isVictory = false;
             isSpawnerAllowedToRun = false;
 
-            Debug.Log("[WinLoseManager] GAME OVER! Stress Level mencapai batas maksimal.");
+            ShowWinLoseScreen(false);
             OnGameLost?.Invoke();
-
-            StartCoroutine(ReturnToMainMenuRoutine());
         }
 
-        private IEnumerator ReturnToMainMenuRoutine()
+        private void ShowWinLoseScreen(bool playerWon)
         {
-            if (returnToMainMenuDelay > 0f)
+            // Pause gameplay & tampilkan kursor agar player bisa menekan tombol Retry / Return
+            Time.timeScale = 0f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            if (winLosePanel != null)
             {
-                yield return new WaitForSecondsRealtime(returnToMainMenuDelay);
+                winLosePanel.SetActive(true);
             }
 
-            if (reloadSceneOnLose)
+            if (winImage != null)
             {
-                // OnDestroy di BurnedOutManager otomatis mengembalikan alphamap terrain,
-                // dan MainMenuManager.Start() di scene baru akan langsung membuka Main Menu (PlayMode = false).
-                SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                winImage.SetActive(playerWon);
             }
-            else if (MainMenuManager.Instance != null)
+
+            if (loseImage != null)
             {
-                MainMenuManager.Instance.SetPlayMode(false);
+                loseImage.SetActive(!playerWon);
             }
+
+            if (finalScoreText != null)
+            {
+                finalScoreText.text = $"{finalScorePrefix}{currentPoints}";
+            }
+        }
+
+        /// <summary>
+        /// Hubungkan ke OnClick() tombol Retry. Mengulang game langsung masuk ke gameplay.
+        /// </summary>
+        public void OnRetryButtonClicked()
+        {
+            MainMenuManager.SkipMainMenuOnNextLoad = true;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        /// <summary>
+        /// Hubungkan ke OnClick() tombol Return to Main Menu.
+        /// </summary>
+        public void OnReturnToMainMenuButtonClicked()
+        {
+            MainMenuManager.SkipMainMenuOnNextLoad = false;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
     }
 }
