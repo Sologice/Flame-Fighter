@@ -17,12 +17,11 @@ namespace FlameFighter.Input
 
         [Header("UNO & Move Inputs")]
         public Vector2 MoveInput;
-        public Vector2 WalkInput;
         public float MoveSpeed = 2f;
         public bool UseFixedInputs;
 
-        public event Action OnMove, OffMove, OnWalk, OffWalk, OnConfirm, OnChange;
-        private Action<InputAction.CallbackContext> onMove, offMove, onWalk, offWalk, onConfirm, onChange;
+        public event Action OnMove, OffMove, OnConfirm, OnChange;
+        private Action<InputAction.CallbackContext> onMove, offMove, onConfirm, onChange;
 
         private void Awake()
         {
@@ -45,10 +44,6 @@ namespace FlameFighter.Input
                 { MoveInput = ctx.ReadValue<Vector2>(); OnMove?.Invoke(); };
             PIA.Player.Move.canceled        += offMove      = ctx =>
                 { MoveInput = Vector2.zero;             OffMove?.Invoke(); };
-            PIA.Player.Walk.performed       += onWalk       = ctx =>
-                { WalkInput = ctx.ReadValue<Vector2>(); OnWalk?.Invoke(); };
-            PIA.Player.Walk.canceled        += offWalk      = ctx =>
-                { WalkInput = Vector2.zero;             OffWalk?.Invoke(); };
             PIA.Player.Confirm.performed    += onConfirm    = ctx => 
                 { OnConfirm?.Invoke(); };
             PIA.Player.Change.performed     += onChange     = ctx => 
@@ -62,8 +57,6 @@ namespace FlameFighter.Input
         {
             PIA.Player.Move.performed       -= onMove;
             PIA.Player.Move.canceled        -= offMove;
-            PIA.Player.Walk.performed       -= onWalk;
-            PIA.Player.Walk.canceled        -= offWalk;
             PIA.Player.Confirm.performed    -= onConfirm;
             PIA.Player.Change.performed     -= onChange;
 
@@ -98,7 +91,7 @@ namespace FlameFighter.Input
         {
             if (!UseFixedInputs)
             {
-                MoveInput = new Vector2(y, x) / 256f * MoveSpeed;
+                MoveInput = new Vector2(y, -x) / 256f * MoveSpeed;
                 return;
             }
 
