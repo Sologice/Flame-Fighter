@@ -1,6 +1,6 @@
 #include <Wire.h>
 
-const int ADXL345 = 0x53; // I2C address when SDO is grounded
+const int ADXL345 = 0x53;
 float rawX, rawY, rawZ;
 
 void setup()
@@ -8,7 +8,6 @@ void setup()
   Serial.begin(115200);
   Wire.begin();
   
-  // Enable measurement mode (set bit D3 of POWER_CTL register 0x2D)
   Wire.beginTransmission(ADXL345);
   Wire.write(0x2D);
   Wire.write(8);
@@ -18,7 +17,6 @@ void setup()
 
 void loop()
 {
-  // Request 6 bytes starting from DATAX0 register (0x32)
   Wire.beginTransmission(ADXL345);
   Wire.write(0x32);
   Wire.endTransmission(false);
